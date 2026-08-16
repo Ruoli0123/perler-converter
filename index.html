@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拼豆图纸转化器</title>
+<style>
+:root{
+  --bg:#f3f0ea; --panel:#fffdf8; --ink:#2f2a26; --sub:#8a8177;
+  --line:#e6dfd3; --accent:#ff7e5f; --accent2:#feb47b;
+  --ok:#4caf6d; --chip:#f4ecdf; --stage:#e9e5dd;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  background:var(--bg); color:var(--ink); font-size:14px;
+  display:flex; flex-direction:column; height:100vh; overflow:hidden;
+}
+header{
+  display:flex; align-items:center; gap:12px; padding:10px 18px;
+  background:linear-gradient(90deg,#ff9a76,#ff7e5f 55%,#feb47b);
+  color:#fff; box-shadow:0 2px 8px rgba(0,0,0,.12); z-index:5;
+}
+header h1{font-size:19px; font-weight:700; letter-spacing:.5px}
+header h1 .dot{font-size:22px}
+header .sub{font-size:12px; opacity:.92; margin-left:6px; font-weight:400}
+header .badge{margin-left:auto; font-size:11px; background:rgba(255,255,255,.22); padding:3px 10px; border-radius:99px}
+main{flex:1; display:flex; min-height:0}
+/* ---------- 侧栏 ---------- */
+aside#sidebar{
+  width:318px; flex-shrink:0; overflow-y:auto; padding:12px;
+  background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:10px;
+}
+.card{background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 13px}
+.card h3{font-size:13px; margin-bottom:9px; display:flex; align-items:center; gap:6px; color:#5c534a}
+.card h3 .ico{font-size:15px}
+.row{display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap}
+.row:last-child{margin-bottom:0}
+label.lb{font-size:12px; color:var(--sub); flex-shrink:0}
+input[type=number],select,textarea{
+  font:inherit; border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:#fff; color:var(--ink); outline:none;
+}
+input[type=number]:focus,select:focus,textarea:focus{border-color:var(--accent)}
+input[type=range]{flex:1; accent-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent); width:15px; height:15px}
+.btn{
+  font:inherit; border:none; border-radius:9px; padding:8px 12px; cursor:pointer;
+  background:var(--chip); color:#4a4036; transition:.15s; user-select:none;
+}
+.btn:hover{filter:brightness(.96)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{
+  width:100%; padding:11px; font-size:15px; font-weight:700; color:#fff;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  box-shadow:0 3px 10px rgba(255,126,95,.35);
+}
+.btn.small{padding:5px 9px; font-size:12px; border-radius:7px}
+.btn.ghost{background:transparent; border:1px solid var(--line)}
+.btn.export{display:flex; align-items:center; justify-content:center; gap:6px; background:#fff; border:1px solid var(--line); color:#4a4036}
+.btn.export:hover{border-color:var(--accent); color:var(--accent)}
+.dropzone{
+  border:2px dashed #d8cdbc; border-radius:10px; padding:14px 10px; text-align:center;
+  color:var(--sub); font-size:12px; cursor:pointer; transition:.15s; background:#fffdf6;
+}
+.dropzone:hover,.dropzone.over{border-color:var(--accent); background:#fff6ef}
+.dropzone .big{font-size:26px; display:block; margin-bottom:4px}
+.chips{display:flex; gap:5px; flex-wrap:wrap}
+.chip{font-size:11px; padding:4px 8px; border-radius:99px; background:var(--chip); cursor:pointer; border:1px solid transparent; color:#6b5f52}
+.chip:hover{background:#f1e4d3}
+.chip.on{background:var(--accent); color:#fff}
+.palprev{display:flex; flex-wrap:wrap; gap:3px; margin-top:8px; max-height:52px; overflow:hidden}
+.palprev i{width:13px; height:13px; border-radius:3px; border:1px solid rgba(0,0,0,.08); cursor:pointer}
+.palprev i:hover{transform:scale(1.35); position:relative; z-index:2; box-shadow:0 1px 4px rgba(0,0,0,.3)}
+textarea.custom{width:100%; height:110px; font-size:11px; line-height:1.5; font-family:Consolas,monospace; margin-top:6px; display:none}
+.checkrow{display:flex; align-items:center; gap:7px; font-size:13px; padding:3px 0; cursor:pointer; color:#544b42}
+.hint{font-size:11px; color:var(--sub); margin-top:6px; line-height:1.5}
+/* ---------- 工作区 ---------- */
+section#workspace{flex:1; display:flex; flex-direction:column; min-width:0}
+#toolbar{
+  display:flex; align-items:center; gap:6px; padding:7px 12px; background:var(--panel);
+  border-bottom:1px solid var(--line); flex-wrap:wrap;
+}
+#toolbar .sep{width:1px; height:20px; background:var(--line); margin:0 4px}
+#toolbar .info{font-size:12px; color:var(--sub); margin-left:auto; white-space:nowrap}
+#toolbar .info b{color:var(--ink); font-weight:600}
+#stage{
+  flex:1; position:relative; overflow:hidden; background:
+    linear-gradient(45deg,#efeae2 25%,transparent 25%,transparent 75%,#efeae2 75%),
+    linear-gradient(45deg,#efeae2 25%,transparent 25%,transparent 75%,#efeae2 75%);
+  background-color:#f7f4ee; background-size:22px 22px; background-position:0 0,11px 11px;
+  cursor:grab; touch-action:none;
+}
+#stage.dragging{cursor:grabbing}
+#canvasWrap{position:absolute; left:0; top:0; transform-origin:0 0; will-change:transform}
+#gridCanvas{display:block; box-shadow:0 4px 18px rgba(0,0,0,.25)}
+#tooltip{
+  position:absolute; pointer-events:none; background:rgba(40,36,32,.94); color:#fff;
+  font-size:12px; padding:6px 9px; border-radius:7px; white-space:nowrap; z-index:20; display:none; line-height:1.5;
+}
+#tooltip .tt-hex{opacity:.75; font-size:11px}
+#emptyHint{
+  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  color:#a59a8b; gap:8px; text-align:center; padding:20px;
+}
+#emptyHint .eh{font-size:52px}
+#emptyHint .eh2{font-size:15px; color:#7d7163}
+#emptyHint .eh3{font-size:12px; max-width:340px; line-height:1.7}
+/* ---------- 统计 ---------- */
+aside#statsPanel{
+  width:312px; flex-shrink:0; overflow-y:auto; padding:12px; background:var(--panel);
+  border-left:1px solid var(--line);
+}
+#statsPanel .head{display:flex; align-items:center; gap:8px; margin-bottom:8px}
+#statsPanel .head h3{font-size:13px; display:flex; align-items:center; gap:6px}
+#statsPanel .head .total{margin-left:auto; font-size:12px; background:var(--chip); padding:3px 10px; border-radius:99px; color:#6b5f52}
+#statsPanel .head .total b{color:var(--accent)}
+#statsList{display:flex; flex-direction:column; gap:3px}
+.srow{
+  display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:8px; cursor:pointer; border:1px solid transparent;
+}
+.srow:hover{background:#faf5ec}
+.srow.on{background:#fff0e8; border-color:#ffc9b8}
+.srow .sw{width:20px; height:20px; border-radius:5px; border:1px solid rgba(0,0,0,.12); flex-shrink:0}
+.srow .cd{font-weight:700; font-size:13px; width:22px; text-align:center; flex-shrink:0; color:#5c534a}
+.srow .nm{flex:1; min-width:0; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.srow .nm small{color:var(--sub); margin-left:4px}
+.srow .ct{font-size:12px; color:var(--sub); flex-shrink:0}
+.srow .bar{width:52px; height:5px; background:#f0e8db; border-radius:3px; overflow:hidden; flex-shrink:0}
+.srow .bar i{display:block; height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); border-radius:3px}
+/* ---------- 换色弹层 ---------- */
+#overlay{
+  position:fixed; inset:0; background:rgba(30,26,22,.45); z-index:100; display:none;
+  align-items:center; justify-content:center;
+}
+#overlay.show{display:flex}
+.picker{background:#fff; border-radius:14px; width:420px; max-width:92vw; max-height:80vh; display:flex; flex-direction:column; box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.picker .ph{padding:12px 15px; border-bottom:1px solid var(--line); font-size:13px; display:flex; align-items:center; gap:8px}
+.picker .ph .cur{width:22px; height:22px; border-radius:6px; border:1px solid rgba(0,0,0,.15)}
+.picker .pg{overflow-y:auto; padding:12px; display:flex; flex-wrap:wrap; gap:6px}
+.picker .pg i{width:34px; height:34px; border-radius:7px; border:1px solid rgba(0,0,0,.12); cursor:pointer; transition:.1s}
+.picker .pg i:hover{transform:scale(1.18); box-shadow:0 2px 8px rgba(0,0,0,.25); position:relative; z-index:2}
+.picker .pf{padding:10px 15px; border-top:1px solid var(--line); display:flex; align-items:center; gap:8px}
+.picker .pf input[type=color]{width:44px; height:30px; border:none; border-radius:7px; background:none; cursor:pointer; padding:0}
+.picker .pf .btn{margin-left:auto}
+/* ---------- toast ---------- */
+#toast{
+  position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:rgba(40,36,32,.94);
+  color:#fff; padding:9px 18px; border-radius:99px; font-size:13px; z-index:200; display:none; box-shadow:0 4px 14px rgba(0,0,0,.3);
+}
+/* ---------- 打印 ---------- */
+#printArea{display:none}
+@media print{
+  body>*:not(#printArea){display:none !important}
+  #printArea{display:block !important}
+  @page{margin:10mm}
+  .ph{font-size:14pt; font-weight:bold; margin-bottom:4mm}
+  table.bp{border-collapse:collapse}
+  table.bp td{padding:0; border:0.2pt solid rgba(0,0,0,.14)}
+  table.bp td span{display:block; text-align:center; font-weight:bold; color:#333}
+  table.lp{border-collapse:collapse; margin-top:6mm; width:100%}
+  table.lp td{padding:1mm 2mm; vertical-align:middle; font-size:9pt; border:0.4pt solid #ccc}
+  table.lp i{display:inline-block; width:5mm; height:5mm; border:0.3pt solid #999; margin-right:2mm; vertical-align:middle}
+  table.lp b{margin-right:1.5mm}
+}
+/* ---------- 响应式 ---------- */
+@media (max-width:1080px){
+  aside#statsPanel{
+    position:fixed; top:0; right:0; bottom:0; width:min(86vw,340px); z-index:70;
+    transform:translateX(102%); transition:transform .22s ease;
+    box-shadow:-10px 0 30px rgba(0,0,0,.22);
+  }
+  aside#statsPanel.show{transform:translateX(0)}
+  #btnStats{display:inline-flex !important}
+  #btnStatsClose{display:inline-block !important}
+}
+@media (max-width:900px){
+  body{flex-direction:column; overflow:hidden}
+  header{padding:8px 12px}
+  header h1{font-size:16px}
+  header .sub{display:none}
+  main{flex-direction:column; overflow:hidden}
+  aside#sidebar{
+    width:100%; border-right:none; border-bottom:1px solid var(--line);
+    max-height:46vh; overflow-y:auto; padding:8px; -webkit-overflow-scrolling:touch;
+  }
+  aside#sidebar .card{padding:10px 11px}
+  aside#sidebar .card h3{margin-bottom:7px}
+  section#workspace{min-height:0; flex:1}
+  #stage{flex:1; min-height:0; max-height:none}
+  #toolbar{padding:6px 8px; gap:5px}
+  #toolbar .sep{display:none}
+  #toolbar .info{font-size:11px}
+  #toolbar #hoverInfo{display:none}
+  .btn{min-height:40px; display:inline-flex; align-items:center; justify-content:center}
+  .btn.small{min-height:36px; padding:4px 10px}
+  .btn.primary{min-height:46px}
+  input[type=number],select,textarea{font-size:16px}  /* 防 iOS 聚焦缩放 */
+  .dropzone{min-height:64px; display:flex; flex-direction:column; align-items:center; justify-content:center}
+  .chips .chip{min-height:30px; display:inline-flex; align-items:center}
+  .checkrow{min-height:34px}
+  #overlay .picker{width:94vw; max-height:86vh}
+  .picker .pg i{width:42px; height:42px}
+  .picker .pf{flex-wrap:wrap}
+  .palprev{max-height:40px}
+  #emptyHint .eh{font-size:42px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="dot">🧩</span> 拼豆图纸转化器</h1>
+  <span class="sub">图片 → 拼豆图纸 · 自动匹配色板 · 一键购买清单</span>
+  <span class="badge">零依赖 · 离线可用</span>
+</header>
+
+<main>
+  <!-- ============ 侧栏 ============ -->
+  <aside id="sidebar">
+    <div class="card">
+      <h3><span class="ico">🖼️</span> 1 · 导入图片</h3>
+      <div class="row">
+        <button class="btn primary" id="btnPick">选择图片</button>
+      </div>
+      <div class="dropzone" id="dropzone">
+        <span class="big">📥</span>
+        拖拽图片到这里<br>或 Ctrl + V 粘贴
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn small" id="btnDemo">🎨 使用示例图</button>
+        <span class="hint" id="imgName" style="margin:0; font-size:11px"></span>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" style="display:none">
+    </div>
+
+    <div class="card">
+      <h3><span class="ico">📐</span> 2 · 图纸尺寸（豆数）</h3>
+      <div class="row">
+        <label class="lb">宽度</label>
+        <input type="range" id="widthRange" min="5" max="200" value="40">
+        <input type="number" id="widthNum" min="5" max="200" value="40" style="width:62px">
+      </div>
+      <div class="chips" id="presetChips">
+        <span class="chip" data-w="29">29</span>
+        <span class="chip" data-w="33">33</span>
+        <span class="chip" data-w="48">48</span>
+        <span class="chip" data-w="72">72</span>
+        <span class="chip" data-w="100">100</span>
+        <span class="hint" style="margin:0; margin-left:auto; align-self:center">豆/行</span>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="checkrow" style="margin:0"><input type="checkbox" id="lockRatio" checked> 锁定比例</label>
+      </div>
+      <div class="row" id="heightRow" style="display:none">
+        <label class="lb">高度</label>
+        <input type="range" id="heightRange" min="5" max="500" value="40" style="flex:1">
+        <input type="number" id="heightNum" min="5" max="500" value="40" style="width:62px">
+      </div>
+      <div class="hint" id="sizeHint">高度将按图片比例自动计算</div>
+    </div>
+
+    <div class="card">
+      <h3><span class="ico">🎨</span> 3 · 配色方案</h3>
+      <div class="row">
+        <label class="lb">色板</label>
+        <select id="palSel" style="flex:1"></select>
+      </div>
+      <div class="palprev" id="palPrev"></div>
+      <textarea class="custom" id="customPal" spellcheck="false" placeholder="自定义色板：每行一个颜色，格式：名称,#RRGGBB 或直接 #RRGGBB&#10;例如：&#10;浅蓝,#9BD2F5&#10;#E74C3C"></textarea>
+      <div class="row" style="margin-top:8px">
+        <label class="lb">颜色匹配</label>
+        <select id="modeSel" style="flex:1">
+          <option value="lab">感知距离（Lab）★</option>
+          <option value="rgb">标准 RGB 距离</option>
+          <option value="wrgb">加权 RGB 距离</option>
+        </select>
+      </div>
+      <div class="row">
+        <label class="lb">采样</label>
+        <select id="sampleSel" style="flex:1">
+          <option value="avg">区域平均色（平滑）</option>
+          <option value="center">中心点采样（锐利）</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="btnConvert">✨ 生成拼豆图纸</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3><span class="ico">🛠️</span> 4 · 显示与导出</h3>
+      <div class="row">
+        <label class="lb">豆格标注</label>
+        <select id="labelSel" style="flex:1">
+          <option value="sn">色号（如 H01 / S12 / P15）</option>
+          <option value="code">字母编号（A、B、C…）</option>
+          <option value="none">不显示</option>
+        </select>
+      </div>
+      <div class="row" id="prefixRow">
+        <label class="lb">色号前缀</label>
+        <input type="text" id="snPrefix" value="P" maxlength="3" style="width:52px; text-align:center">
+        <span class="hint" style="margin:0">无官方色号的色板用「前缀+序号」</span>
+      </div>
+      <label class="checkrow"><input type="checkbox" id="chkGrid" checked> 显示网格线</label>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button class="btn export small" id="btnPNG">🖼️ PNG 图纸</button>
+        <button class="btn export small" id="btnPrint">🖨️ 打印 / PDF</button>
+      </div>
+      <div class="row">
+        <button class="btn export small" id="btnCSV">📊 CSV 图纸</button>
+        <button class="btn export small" id="btnCopy">📋 复制购买清单</button>
+      </div>
+      <div class="hint">提示：点击右侧统计中的颜色行，可在图纸上高亮该颜色位置。</div>
+    </div>
+  </aside>
+
+  <!-- ============ 工作区 ============ -->
+  <section id="workspace">
+    <div id="toolbar">
+      <button class="btn small" id="btnZoomOut">−</button>
+      <span class="info" id="zoomPct" style="margin-left:0; min-width:40px; text-align:center">100%</span>
+      <button class="btn small" id="btnZoomIn">＋</button>
+      <span class="sep"></span>
+      <button class="btn small" id="btnFit">适配窗口</button>
+      <button class="btn small" id="btn100">100%</button>
+      <button class="btn small" id="btnStats" style="display:none">📊 统计</button>
+      <span class="sep"></span>
+      <span class="info" id="hoverInfo">滚轮缩放 · 拖拽平移 · 点击豆格可换色</span>
+      <span class="info" id="gridInfo"><b>—</b></span>
+    </div>
+    <div id="stage">
+      <div id="canvasWrap"><canvas id="gridCanvas" width="0" height="0"></canvas></div>
+      <div id="tooltip"></div>
+      <div id="emptyHint">
+        <span class="eh">🧩</span>
+        <span class="eh2">还没有图纸</span>
+        <span class="eh3">导入一张图片（支持拖拽 / 粘贴 / 选择文件），设置好豆数尺寸和色板，点击「生成拼豆图纸」。试试「使用示例图」快速体验。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 统计 ============ -->
+  <aside id="statsPanel">
+    <div class="head">
+      <h3><span class="ico">🧮</span> 用色统计</h3>
+      <select id="sortSel" style="font-size:12px; padding:4px 6px">
+        <option value="count">按数量 ↓</option>
+        <option value="name">按名称</option>
+      </select>
+      <span class="total">总豆数 <b id="totalCount">0</b></span>
+      <button class="btn small ghost" id="btnStatsClose" style="display:none" title="关闭">✕</button>
+    </div>
+    <div class="hint" id="statsHint" style="margin-top:0; margin-bottom:8px">生成图纸后显示每种颜色的用量</div>
+    <div id="statsList"></div>
+  </aside>
+</main>
+
+<div id="overlay">
+  <div class="picker">
+    <div class="ph" id="pkHead"></div>
+    <div class="pg" id="pkGrid"></div>
+    <div class="pf">
+      <input type="color" id="pkColor" value="#ff0000">
+      <button class="btn small" id="pkCustom">应用自定义色</button>
+      <button class="btn small ghost" id="pkClose" style="margin-left:auto">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="printArea"></div>
+
+<script>
+(()=>{
+'use strict';
+
+/* ============================================================
+ * 色板数据（由 palette_gen.py 生成，8 套 / 1440 色）
+ * ============================================================ */
+const PALETTES = [
+  {id:'PERLER', label:'Perler 经典 103 色', colors:[{n:'Apricot',h:'#F5A168',c:'80-15213',z:'杏'},{n:'Black',h:'#323234',c:'80-19018',z:'黑'},{n:'Blueberry Creme',h:'#85A8E3',c:'80-19093',z:'蓝莓奶油'},{n:'Blush',h:'#F99297',c:'80-19063',z:'腮红'},{n:'Brick',h:'#FC9574',c:'80-15273',z:'砖红'},{n:'Brown',h:'#674C44',c:'80-19012',z:'棕'},{n:'Bubblegum',h:'#D8729A',c:'80-19006',z:'泡泡糖'},{n:'Butterscotch',h:'#DA9964',c:'80-19090',z:'奶油糖'},{n:'Caribbean Sea',h:'#6CC8AD',c:'80-15266',z:'加勒比海'},{n:'Carnation Pink',h:'#F8C7C9',c:'80-15276',z:'康乃馨粉'},{n:'Celery',h:'#BED4A6',c:'80-15263',z:'芹菜'},{n:'Charcoal',h:'#4F595A',c:'80-15207',z:'炭灰'},{n:'Cheddar',h:'#FBB146',c:'80-19057',z:'切达'},{n:'Cherry',h:'#9D2B3A',c:'80-15961',z:'樱桃'},{n:'Cobalt',h:'#0065B1',c:'80-15200',z:'钴蓝'},{n:'Cocoa',h:'#392928',c:'80-15262',z:'可可'},{n:'Coral',h:'#FF9A8B',c:'80-15272',z:'珊瑚'},{n:'Cotton Candy',h:'#F479B0',c:'80-15242',z:'棉花糖'},{n:'Cranapple',h:'#843947',c:'80-19096',z:'蔓越莓苹果'},{n:'Creme',h:'#E1E2BB',c:'80-19002',z:'奶油'},{n:'Dark Blue',h:'#0E5092',c:'80-19008',z:'深蓝'},{n:'Dark Green',h:'#007B4E',c:'80-19010',z:'深绿'},{n:'Dark Grey',h:'#585C61',c:'80-19092',z:'深灰'},{n:'Dark Spruce',h:'#14313B',c:'80-15261',z:'深云杉'},{n:'Denim',h:'#4C6388',c:'80-15253',z:'牛仔'},{n:'Eggplant',h:'#6F3255',c:'80-15248',z:'茄子'},{n:'Evergreen',h:'#305545',c:'80-15179',z:'常青'},{n:'Fawn',h:'#C9A385',c:'80-15205',z:'浅黄褐'},{n:'Fern',h:'#7F971A',c:'80-15219',z:'蕨绿'},{n:'Flamingo',h:'#F2AFB7',c:'80-15203',z:'火烈鸟'},{n:'Forest',h:'#005D57',c:'80-15247',z:'森林'},{n:'Frosted Lilac',h:'#CDB7C3',c:'80-15267',z:'霜丁香'},{n:'Fruit Punch',h:'#CA3B65',c:'80-15256',z:'水果潘趣'},{n:'Fuchsia',h:'#CB59B9',c:'80-15257',z:'紫红'},{n:'Gingerbread',h:'#7E5446',c:'80-15250',z:'姜饼'},{n:'Grape',h:'#503B9C',c:'80-15243',z:'葡萄'},{n:'Green',h:'#4DAB64',c:'80-19080',z:'绿'},{n:'Grey',h:'#909497',c:'80-19017',z:'灰'},{n:'Honey',h:'#DA8C2C',c:'80-15249',z:'蜂蜜'},{n:'Hot Coral',h:'#DD595B',c:'80-19059',z:'亮珊瑚'},{n:'Iris',h:'#4E56A3',c:'80-15245',z:'鸢尾'},{n:'Kiwi Lime',h:'#69B845',c:'80-19061',z:'猕猴桃青柠'},{n:'Lagoon',h:'#00A4AC',c:'80-15217',z:'泻湖'},{n:'Lavender',h:'#AF9FCE',c:'80-15182',z:'薰衣草'},{n:'Lemon',h:'#F6D901',c:'80-15269',z:'柠檬'},{n:'Light Blue',h:'#278CC9',c:'80-19009',z:'浅蓝'},{n:'Light Brown',h:'#936848',c:'80-19021',z:'浅棕'},{n:'Light Green',h:'#18C7B1',c:'80-19011',z:'浅绿'},{n:'Light Grey',h:'#B3BAB8',c:'80-15181',z:'浅灰'},{n:'Light Pink',h:'#E1BCCE',c:'80-19079',z:'浅粉'},{n:'Magenta',h:'#E04284',c:'80-19038',z:'品红'},{n:'Midnight',h:'#2F3C55',c:'80-15201',z:'午夜'},{n:'Mint',h:'#B3EED5',c:'80-15240',z:'薄荷'},{n:'Mist',h:'#93B0BD',c:'80-15215',z:'雾灰'},{n:'Mocha',h:'#C8B693',c:'80-15239',z:'摩卡'},{n:'Mulberry',h:'#714875',c:'80-15258',z:'桑葚'},{n:'Neon Blue',h:'#406AE1',c:'80-15089',z:'霓虹蓝'},{n:'Olive',h:'#696E31',c:'80-15220',z:'橄榄'},{n:'Orange',h:'#EB7B31',c:'80-19004',z:'橙'},{n:'Orange Cream',h:'#EFB79B',c:'80-15255',z:'橙奶油'},{n:'Orchid',h:'#B1628E',c:'80-15210',z:'兰花'},{n:'Parrot Green',h:'#009188',c:'80-19091',z:'鹦鹉绿'},{n:'Pastel Blue',h:'#4A9CCF',c:'80-19052',z:'粉彩蓝'},{n:'Pastel Green',h:'#6DCC94',c:'80-19053',z:'粉彩绿'},{n:'Pastel Lavender',h:'#937FBF',c:'80-19054',z:'粉彩薰衣草'},{n:'Pastel Yellow',h:'#E9E290',c:'80-19056',z:'粉彩黄'},{n:'Peach',h:'#E9BFB9',c:'80-19033',z:'蜜桃'},{n:'Peacock',h:'#0090AC',c:'80-15275',z:'孔雀'},{n:'Periwinkle Blue',h:'#6683B7',c:'80-19070',z:'长春花蓝'},{n:'Pewter',h:'#94A19D',c:'80-15206',z:'锡灰'},{n:'Pink',h:'#D45496',c:'80-19083',z:'粉'},{n:'Plum',h:'#A75D9D',c:'80-19060',z:'李子'},{n:'Prickly Pear',h:'#BBC938',c:'80-19097',z:'刺梨'},{n:'Purple',h:'#684B86',c:'80-19007',z:'紫'},{n:'Raspberry',h:'#983864',c:'80-19088',z:'树莓'},{n:'Red',h:'#B0353C',c:'80-19005',z:'红'},{n:'Rich Butter',h:'#F6CA69',c:'80-15274',z:'浓郁黄油'},{n:'Robin\'s Egg',h:'#A9CDD5',c:'80-15202',z:'知更鸟蛋'},{n:'Rose',h:'#D25D72',c:'80-15244',z:'玫红'},{n:'Rust',h:'#995043',c:'80-19020',z:'铁锈'},{n:'Sage',h:'#9AA98E',c:'80-15254',z:'鼠尾草'},{n:'Salmon',h:'#E1747A',c:'80-15204',z:'鲑鱼'},{n:'Sand',h:'#E5BE9E',c:'80-19098',z:'沙色'},{n:'Shamrock',h:'#008F53',c:'80-15199',z:'三叶草'},{n:'Sherbet',h:'#D8E47C',c:'80-15214',z:'雪葩'},{n:'Sky',h:'#4AC0D8',c:'80-15216',z:'天蓝'},{n:'Slate Blue',h:'#5E6D7B',c:'80-15252',z:'板岩蓝'},{n:'Slime',h:'#C8C85C',c:'80-15259',z:'荧光绿'},{n:'Sour Apple',h:'#A3DE6F',c:'80-15241',z:'酸苹果'},{n:'Spice',h:'#D9593A',c:'80-15212',z:'香料'},{n:'Stone',h:'#988C8C',c:'80-15260',z:'石色'},{n:'Sunflower',h:'#DEBA0B',c:'80-15268',z:'向日葵'},{n:'Tan',h:'#C5AC90',c:'80-19035',z:'棕褐'},{n:'Tangerine',h:'#FD5918',c:'80-15246',z:'柑橘'},{n:'Teal',h:'#047F8A',c:'80-15218',z:'青'},{n:'Thistle',h:'#8C8CA7',c:'80-15251',z:'蓟'},{n:'Toasted Marshmallow',h:'#DEDACE',c:'80-15208',z:'烤棉花糖'},{n:'Tomato',h:'#D14337',c:'80-15211',z:'番茄'},{n:'Toothpaste',h:'#96D1D4',c:'80-19058',z:'牙膏'},{n:'Turquoise',h:'#0098C5',c:'80-19062',z:'绿松石'},{n:'Twilight Plum',h:'#C685B1',c:'80-15265',z:'黄昏李子'},{n:'White',h:'#EAEFEE',c:'80-19001',z:'白'},{n:'Yellow',h:'#E7CE3E',c:'80-19003',z:'黄'}]},
+  {id:'HAMA', label:'Hama 89 色', colors:[{n:'White',h:'#ECEDED',c:'H01',z:'白'},{n:'Cream',h:'#F0E8B9',c:'H02',z:'奶油'},{n:'Gold',h:'#F0B901',c:'H03',z:'金'},{n:'Orange',h:'#E64F27',c:'H04',z:'橙'},{n:'Red',h:'#B63136',c:'H05',z:'红'},{n:'Pink',h:'#E1889F',c:'H06',z:'粉'},{n:'Purple',h:'#694A82',c:'H07',z:'紫'},{n:'Dark Blue',h:'#2C4690',c:'H08',z:'深蓝'},{n:'Blue',h:'#305CB0',c:'H09',z:'蓝'},{n:'Dark Green',h:'#256847',c:'H10',z:'深绿'},{n:'Teal',h:'#49AE89',c:'H11',z:'青'},{n:'Brown',h:'#534137',c:'H12',z:'棕'},{n:'Transparent Red',h:'#C02435',c:'H13',z:'透明红'},{n:'Transparent Yellow',h:'#E4AA32',c:'H14',z:'透明黄'},{n:'Transparent Blue',h:'#487ED5',c:'H15',z:'透明蓝'},{n:'Transparent Green',h:'#37B876',c:'H16',z:'透明绿'},{n:'Gray',h:'#83888A',c:'H17',z:'灰'},{n:'Black',h:'#2E2F31',c:'H18',z:'黑'},{n:'Clear',h:'#D8D2CE',c:'H19',z:'透明'},{n:'Dark Brown',h:'#7F332A',c:'H20',z:'深棕'},{n:'Tan',h:'#A5693F',c:'H21',z:'棕褐'},{n:'Burgundy',h:'#A52D36',c:'H22',z:'勃艮第'},{n:'Translucent Purple',h:'#683E9A',c:'H24',z:'半透明紫'},{n:'Translucent Brown',h:'#87593D',c:'H25',z:'半透明棕'},{n:'Salmon',h:'#DE9B90',c:'H26',z:'鲑鱼'},{n:'Tan Light',h:'#DEB48B',c:'H27',z:'棕褐浅'},{n:'Dark Gray',h:'#363F38',c:'H28',z:'深灰'},{n:'Magenta',h:'#B9395E',c:'H29',z:'品红'},{n:'Maroon',h:'#592F38',c:'H30',z:'栗红'},{n:'Steel Blue',h:'#6797AE',c:'H31',z:'钢蓝'},{n:'Neon Fuchsia',h:'#FF208D',c:'H32',z:'霓虹紫红'},{n:'Bright Red',h:'#FF3956',c:'H33',z:'亮红'},{n:'Neon Yellow',h:'#E5EF13',c:'H34',z:'霓虹黄'},{n:'Neon Red',h:'#FF2833',c:'H35',z:'霓虹红'},{n:'Neon Blue',h:'#2353B0',c:'H36',z:'霓虹蓝'},{n:'Neon Green',h:'#06B73C',c:'H37',z:'霓虹绿'},{n:'Neon Orange',h:'#FD8600',c:'H38',z:'霓虹橙'},{n:'Fluorescent Yellow',h:'#F1F21C',c:'H39',z:'荧光黄'},{n:'Fluorescent Orange',h:'#FE630B',c:'H40',z:'荧光橙'},{n:'Fluorescent Blue',h:'#2659B2',c:'H41',z:'荧光蓝'},{n:'Fluorescent Green',h:'#0CBD51',c:'H42',z:'荧光绿'},{n:'Bright Yellow',h:'#F0EA37',c:'H43',z:'亮黄'},{n:'Rose',h:'#EE6972',c:'H44',z:'玫红'},{n:'Mauve',h:'#886DB9',c:'H45',z:'藕荷'},{n:'Cornflower Blue',h:'#629ED7',c:'H46',z:'矢车菊蓝'},{n:'Green',h:'#83CB70',c:'H47',z:'绿'},{n:'Orchid',h:'#CF70B7',c:'H48',z:'兰花'},{n:'Ocean Blue',h:'#4998BC',c:'H49',z:'海洋蓝'},{n:'Burnt Orange',h:'#F49422',c:'H60',z:'焦橙'},{n:'Gold Metallic',h:'#D99350',c:'H61',z:'金金属'},{n:'Silver Metallic',h:'#48474A',c:'H62',z:'银金属'},{n:'Bronze Metallic',h:'#42312F',c:'H63',z:'青铜金属'},{n:'Pearl',h:'#EFEBE4',c:'H64',z:'珍珠'},{n:'Periwinkle',h:'#B6B6D4',c:'H70',z:'长春花'},{n:'Charcoal',h:'#464541',c:'H71',z:'炭灰'},{n:'Translucent Pink',h:'#F097B0',c:'H72',z:'半透明粉'},{n:'Translucent Aqua',h:'#59AEF5',c:'H73',z:'半透明水色'},{n:'Translucent Lilac',h:'#5B55BD',c:'H74',z:'半透明丁香'},{n:'Caramel',h:'#BF7B4D',c:'H75',z:'焦糖'},{n:'Chocolate',h:'#663317',c:'H76',z:'巧克力'},{n:'Beige',h:'#EDE7DF',c:'H77',z:'米黄'},{n:'Light Orange',h:'#FFC99A',c:'H78',z:'浅橙'},{n:'Apricot',h:'#F08643',c:'H79',z:'杏'},{n:'Wine',h:'#962F5C',c:'H82',z:'酒红'},{n:'Teal Blue',h:'#0178A4',c:'H83',z:'青蓝'},{n:'Olive',h:'#8B924C',c:'H84',z:'橄榄'},{n:'Light Pink',h:'#F8CCE0',c:'H95',z:'浅粉'},{n:'Lilac',h:'#D4B1E3',c:'H96',z:'丁香'},{n:'Light Blue',h:'#A2D3FE',c:'H97',z:'浅蓝'},{n:'Mint',h:'#9ADBB1',c:'H98',z:'薄荷'},{n:'Light Green',h:'#A9C39B',c:'H101',z:'浅绿'},{n:'Forest Green',h:'#356B2D',c:'H102',z:'森林绿'},{n:'Yellow',h:'#FFE660',c:'H103',z:'黄'},{n:'Lime Green',h:'#BCD122',c:'H104',z:'青柠绿'},{n:'Peach',h:'#FFAC78',c:'H105',z:'蜜桃'},{n:'Lavender',h:'#CCC5ED',c:'H106',z:'薰衣草'},{n:'Sky Blue',h:'#6A87C1',c:'H107',z:'天蓝蓝'},{n:'Aubergine',h:'#2A2536',c:'H108',z:'茄紫'},{n:'Cloudy Grey',h:'#8A847F',c:'H109',z:'云灰灰'},{n:'Matcha',h:'#838956',c:'H110',z:'抹茶'},{n:'Dark Blush',h:'#835854',c:'H111',z:'深腮红'},{n:'Blush',h:'#AD8A82',c:'H112',z:'腮红'},{n:'Aqua',h:'#5F887B',c:'H113',z:'水色'},{n:'Cherry Red',h:'#9A2C31',c:'H114',z:'樱桃红'},{n:'Bright Green',h:'#6E975F',c:'H115',z:'亮绿'},{n:'Midnight Blue',h:'#222838',c:'H116',z:'午夜蓝'},{n:'Taupe Grey',h:'#777169',c:'H117',z:'灰褐灰'},{n:'Maroon Red',h:'#612932',c:'H118',z:'栗红红'},{n:'Sky Blue Clear',h:'#4167B4',c:'H119',z:'天蓝蓝透明'}]},
+  {id:'ARTKAL_S', label:'Artkal 标准 176 色', colors:[{n:'White',h:'#FFFFFF',c:'S01',z:'白'},{n:'Burning Sand',h:'#FFA38B',c:'S02'},{n:'Tangerine',h:'#FF8200',c:'S03',z:'柑橘'},{n:'Orange',h:'#FA4616',c:'S04',z:'橙'},{n:'Tall Poppy',h:'#EE2737',c:'S05'},{n:'Raspberry Pink',h:'#EF64A2',c:'S06',z:'树莓粉'},{n:'Gray',h:'#97999B',c:'S07',z:'灰'},{n:'Emerald',h:'#26D07C',c:'S08'},{n:'Dark Green',h:'#007371',c:'S09',z:'深绿'},{n:'Baby Blue',h:'#56B7E6',c:'S10'},{n:'Dark Blue',h:'#0050B5',c:'S11',z:'深蓝'},{n:'Pastel Lavender',h:'#9063CD',c:'S12',z:'粉彩薰衣草'},{n:'Black',h:'#000000',c:'S13',z:'黑'},{n:'Sandstorm',h:'#FDDA24',c:'S14'},{n:'Redwood',h:'#A72B2A',c:'S15'},{n:'Brown',h:'#674736',c:'S16',z:'棕'},{n:'Light Brown',h:'#7B4D35',c:'S17',z:'浅棕'},{n:'Sand',h:'#EAA794',c:'S18',z:'沙色'},{n:'Bubble Gum',h:'#F8C1B8',c:'S19',z:'泡泡糖'},{n:'Green',h:'#249E6B',c:'S20',z:'绿'},{n:'Pastel Green',h:'#93C90E',c:'S21',z:'粉彩绿'},{n:'Purple',h:'#483698',c:'S22',z:'紫'},{n:'Royal Purple',h:'#7D55C7',c:'S23'},{n:'True Blue',h:'#1164C9',c:'S24'},{n:'Hot Pink',h:'#EF60A3',c:'S25',z:'亮粉'},{n:'Magenta',h:'#F04E98',c:'S26',z:'品红'},{n:'Yellow',h:'#FFC72C',c:'S27',z:'黄'},{n:'Lily Pink',h:'#EF95CF',c:'S28'},{n:'Pastel Yellow',h:'#FBDB65',c:'S29',z:'粉彩黄'},{n:'Shadow Green',h:'#A4E6E8',c:'S30'},{n:'Sea Mist',h:'#B5E3D8',c:'S31',z:'海雾灰'},{n:'Beeswax',h:'#FECB8B',c:'S32'},{n:'Maverick',h:'#C5B4E3',c:'S33'},{n:'Red',h:'#D50032',c:'S34',z:'红'},{n:'Mona Lisa',h:'#F7CED7',c:'S35'},{n:'Old Pink',h:'#E06287',c:'S36'},{n:'Blue-Green',h:'#8BD3E6',c:'S37'},{n:'Burgundy',h:'#BC204B',c:'S38',z:'勃艮第'},{n:'Yellow Orange',h:'#FF7F41',c:'S39',z:'黄橙'},{n:'Carnation Pink',h:'#F99FC9',c:'S40',z:'康乃馨粉'},{n:'Copper',h:'#9A5516',c:'S41'},{n:'Silver',h:'#A09F9D',c:'S42',z:'银'},{n:'Dark Gray',h:'#75787B',c:'S43',z:'深灰'},{n:'Sky Blue',h:'#9BCBEB',c:'S44',z:'天蓝蓝'},{n:'Medium Turquoise',h:'#00B2A9',c:'S45'},{n:'Bright Green',h:'#8EDD65',c:'S46',z:'亮绿'},{n:'Marigold',h:'#A6631B',c:'S47'},{n:'Corn',h:'#FFC845',c:'S48'},{n:'Mulberry Wood',h:'#973961',c:'S49'},{n:'Mandys Pink',h:'#FFB3AB',c:'S50'},{n:'Spring Sun',h:'#FFF8DB',c:'S51'},{n:'Picasso',h:'#F8E08E',c:'S52'},{n:'Blue Enchantress',h:'#62A0E6',c:'S53'},{n:'Light Blue',h:'#0090DA',c:'S54',z:'浅蓝'},{n:'Pistachio',h:'#ADDC91',c:'S55'},{n:'Bright Carrot',h:'#FF6A39',c:'S56'},{n:'Buccaneer',h:'#B33D26',c:'S57'},{n:'Paprika',h:'#BA0C2F',c:'S58'},{n:'Butterfly Bush',h:'#5949A7',c:'S59'},{n:'Lavender',h:'#9678D3',c:'S60',z:'薰衣草'},{n:'Key Lemon Pie',h:'#E6DE77',c:'S61'},{n:'Green Tea',h:'#007C58',c:'S62'},{n:'Metallic Gold',h:'#4C5914',c:'S63',z:'金属金'},{n:'Black Rock',h:'#2C2D65',c:'S64'},{n:'Canary',h:'#F0EC74',c:'S65'},{n:'Blaze Orange',h:'#EE5340',c:'S66'},{n:'Vanilla',h:'#ECC3B2',c:'S67'},{n:'Tan',h:'#E7B78A',c:'S68',z:'棕褐'},{n:'Mine Shaft',h:'#212721',c:'S69'},{n:'Dark Algae',h:'#BABC16',c:'S70'},{n:'Jade Green',h:'#008522',c:'S71'},{n:'Light Sea Blue',h:'#67D9DF',c:'S72',z:'浅海蓝'},{n:'Steel Blue',h:'#48A9C5',c:'S73',z:'钢蓝'},{n:'Azure',h:'#04A9C7',c:'S74'},{n:'Dark Steel Blue',h:'#0085AD',c:'S75',z:'深钢蓝'},{n:'Sea Blue',h:'#00A7B5',c:'S76',z:'海蓝'},{n:'Ghost White',h:'#D9D9D6',c:'S77'},{n:'Ash Gray',h:'#C8C9C7',c:'S78'},{n:'Light Gray',h:'#B1B3B3',c:'S79',z:'浅灰'},{n:'Dark Olive',h:'#A2A569',c:'S80',z:'深橄榄'},{n:'Deer',h:'#D5A286',c:'S81'},{n:'Clay',h:'#C58B68',c:'S82'},{n:'Sienna',h:'#B15533',c:'S83'},{n:'Deep Chestnut',h:'#AB5C57',c:'S84'},{n:'Red Wine',h:'#8A2A2B',c:'S85',z:'红酒红'},{n:'Goldenrod',h:'#F29D04',c:'S86'},{n:'Coral Red',h:'#FF808B',c:'S87',z:'珊瑚红'},{n:'Dark Pink',h:'#DA1884',c:'S88',z:'深粉'},{n:'Charcoal Gray',h:'#53565A',c:'S89',z:'炭灰灰'},{n:'Pastel Orange',h:'#FFC56E',c:'S90',z:'粉彩橙'},{n:'Brunswick Green',h:'#183028',c:'S91'},{n:'Dandelion',h:'#C69214',c:'S92'},{n:'Pale Skin',h:'#EDC8A3',c:'S93'},{n:'Warm Blush',h:'#EAA794',c:'S94'},{n:'Salmon',h:'#E8927C',c:'S95',z:'鲑鱼'},{n:'Apricot',h:'#FF8D6D',c:'S96',z:'杏'},{n:'Papaya',h:'#E35205',c:'S97'},{n:'Himalaya Blue',h:'#80B6E8',c:'S98'},{n:'Waterfall',h:'#5CA9CC',c:'S99'},{n:'Lagoon',h:'#5DB3CB',c:'S100',z:'泻湖'},{n:'Electric Blue',h:'#00A3E1',c:'S101'},{n:'Pool Blue',h:'#0077CF',c:'S102'},{n:'Caribbean Blue',h:'#0067B9',c:'S103',z:'加勒比蓝'},{n:'Deep Water',h:'#007DBA',c:'S104'},{n:'Petrol Blue',h:'#00859B',c:'S105'},{n:'Wedgewood Blue',h:'#0076A8',c:'S106'},{n:'Pond Blue',h:'#007096',c:'S107'},{n:'Seashell Beige',h:'#E6C78A',c:'S108'},{n:'Beige',h:'#CEB888',c:'S109',z:'米黄'},{n:'Beach Beige',h:'#C6AA76',c:'S110'},{n:'Caffe Latte',h:'#A08629',c:'S111'},{n:'Oaktree Brown',h:'#897630',c:'S112'},{n:'Khaki',h:'#C3C6A8',c:'S113',z:'卡其'},{n:'Light Greengray',h:'#C0BB87',c:'S114'},{n:'Mossy Green',h:'#B0AA7E',c:'S115'},{n:'Earth Green',h:'#A3AA83',c:'S116'},{n:'Sage Green',h:'#77744D',c:'S117',z:'鼠尾草绿'},{n:'Pinetree Green',h:'#5E6738',c:'S118'},{n:'Frosty Blue',h:'#98DBCE',c:'S119'},{n:'Polar Mint',h:'#9BE3BF',c:'S120'},{n:'Celadon Green',h:'#6BBBAE',c:'S121'},{n:'Eucalyptus',h:'#00BB7E',c:'S122'},{n:'Clover Field',h:'#31B700',c:'S123'},{n:'Pooltable Felt',h:'#035F1D',c:'S124'},{n:'Snake Green',h:'#007864',c:'S125'},{n:'Dark Eucalyptus',h:'#00685E',c:'S126'},{n:'Marshmallow Rose',h:'#DECDE7',c:'S127',z:'棉花糖玫红'},{n:'Light Grape',h:'#C98BDB',c:'S128',z:'浅葡萄'},{n:'Rosebud Pink',h:'#DCB6C9',c:'S129'},{n:'Fuchsia',h:'#DD74A1',c:'S130',z:'紫红'},{n:'Candy Violet',h:'#AD96DC',c:'S131'},{n:'Flamingo',h:'#EF426F',c:'S132',z:'火烈鸟'},{n:'Pink Plum',h:'#C724B1',c:'S133',z:'粉李子'},{n:'Amethyst',h:'#8031A7',c:'S134'},{n:'Moonlight Blue',h:'#9FAEE5',c:'S135'},{n:'Summer Rain',h:'#B4B2E4',c:'S136'},{n:'Azur Blue',h:'#5F8DDA',c:'S137'},{n:'Cornflower Blue',h:'#5780D2',c:'S138',z:'矢车菊蓝'},{n:'Forget Me Not',h:'#5576D1',c:'S139'},{n:'Indigo',h:'#3C62C3',c:'S140'},{n:'Horizon Blue',h:'#466CCA',c:'S141'},{n:'Cobalt',h:'#365ABD',c:'S142',z:'钴蓝'},{n:'Royal Blue',h:'#1E22AA',c:'S143'},{n:'Marine',h:'#002D72',c:'S144'},{n:'Pale Yellow Moss',h:'#E9E186',c:'S145'},{n:'Bloodrose Red',h:'#8C243D',c:'S146'},{n:'Spearmint',h:'#86C8BC',c:'S147'},{n:'Mocha',h:'#724736',c:'S148',z:'摩卡'},{n:'Creme',h:'#FCD299',c:'S149',z:'奶油'},{n:'Iris Violet',h:'#8B84D7',c:'S150'},{n:'Forrest Green',h:'#335525',c:'S151'},{n:'Lilac',h:'#A7A4E0',c:'S152',z:'丁香'},{n:'Pale Lilac',h:'#C6C4EA',c:'S153',z:'淡丁香'},{n:'Sahara Sand',h:'#EBC29D',c:'S154'},{n:'Sunkissed Teint',h:'#C58B68',c:'S155'},{n:'Steel Grey',h:'#63666A',c:'S156',z:'钢灰'},{n:'Iron Grey',h:'#46494C',c:'S157'},{n:'Pepper',h:'#191D19',c:'S158'},{n:'Oslo Gray',h:'#88888D',c:'S159'},{n:'Extended Pale Blue',h:'#D1DDE6',c:'SE01'},{n:'Extended Light Blue',h:'#9BB8E3',c:'SE02'},{n:'Extended Medium Blue',h:'#5E8AB4',c:'SE03'},{n:'Extended Cyan',h:'#6AD1E3',c:'SE04'},{n:'Extended Teal',h:'#03C1AA',c:'SE05'},{n:'Extended Bright Blue',h:'#126AD4',c:'SE06'},{n:'Extended Dusty Mauve',h:'#BFA5B8',c:'SE07'},{n:'Extended Muted Purple',h:'#9B7793',c:'SE08'},{n:'Extended Dark Plum',h:'#693C5E',c:'SE09'},{n:'Extended Bright Magenta',h:'#C964CF',c:'SE10'},{n:'Extended Deep Magenta',h:'#AD1AAC',c:'SE11'},{n:'Extended Light Orange',h:'#FFB25B',c:'SE12'},{n:'Extended Caramel',h:'#E6A65D',c:'SE13'},{n:'Extended Dark Caramel',h:'#D38235',c:'SE14'},{n:'Extended Burnt Caramel',h:'#C16C18',c:'SE15'},{n:'Extended Light Pink',h:'#F5B6CD',c:'SE16'},{n:'Extended Maroon',h:'#5D2A2C',c:'SE17'}]},
+  {id:'ARTKAL_MINI', label:'Artkal Mini 221 色', colors:[{n:'淡黄色 / Pale Yellow',h:'#FFF6D4',c:'MA1'},{n:'浅黄色 / Light Yellow',h:'#F6F9E5',c:'MA2'},{n:'亮黄色 / Bright Yellow',h:'#FFFBAA',c:'MA3'},{n:'金黄色 / Golden Yellow',h:'#FFDF58',c:'MA4'},{n:'深金黄 / Deep Gold',h:'#FECF4D',c:'MA5'},{n:'橙黄色 / Orange Yellow',h:'#FFA80C',c:'MA6'},{n:'橙色 / Orange',h:'#FF8837',c:'MA7'},{n:'柔和橙 / Soft Orange',h:'#EAC431',c:'MA8'},{n:'浅橙色 / Light Orange',h:'#F1AA8F',c:'MA9'},{n:'深橙色 / Deep Orange',h:'#FF8F42',c:'MA10'},{n:'浅杏色 / Light Apricot',h:'#FFE1A1',c:'MA11'},{n:'杏色 / Apricot',h:'#F4B39C',c:'MA12'},{n:'浅黄橙 / Light Yellow-Orange',h:'#FFB100',c:'MA13'},{n:'红橙色 / Red-Orange',h:'#FF6510',c:'MA14'},{n:'柠檬黄 / Lemon Yellow',h:'#DAF05C',c:'MA15'},{n:'亮柠檬 / Bright Lemon',h:'#F9FBBE',c:'MA16'},{n:'蛋黄色 / Yolk',h:'#FFD976',c:'MA17'},{n:'浅橙棕 / Light Orange-Brown',h:'#FFCA9A',c:'MA18'},{n:'浅红橙 / Light Red-Orange',h:'#EC7A92',c:'MA19'},{n:'蜜黄色 / Honey',h:'#E5BE55',c:'MA20'},{n:'浅蜜黄 / Light Honey',h:'#FFE596',c:'MA21'},{n:'黄绿色 / Yellow-Green',h:'#F7E898',c:'MA22'},{n:'米黄色 / Beige Yellow',h:'#F0CBB1',c:'MA23'},{n:'浅黄绿 / Light Yellow-Green',h:'#F5FCD1',c:'MA24'},{n:'淡黄绿 / Pale Yellow-Green',h:'#F6D487',c:'MA25'},{n:'金色 / Gold',h:'#FFCB4B',c:'MA26'},{n:'黄绿 / Yellow-Green',h:'#D2E318',c:'MB1'},{n:'亮绿 / Bright Green',h:'#79CD41',c:'MB2'},{n:'浅绿 / Light Green',h:'#82D7A1',c:'MB3'},{n:'春绿 / Spring Green',h:'#65DF4F',c:'MB4'},{n:'鲜绿 / Vivid Green',h:'#5FC873',c:'MB5'},{n:'薄荷绿 / Mint',h:'#49D1AE',c:'MB6'},{n:'森林绿 / Forest',h:'#009696',c:'MB7'},{n:'深绿 / Deep Green',h:'#08774F',c:'MB8'},{n:'暗绿 / Dark Green',h:'#183823',c:'MB9'},{n:'柔和绿 / Soft Green',h:'#83CFC3',c:'MB10'},{n:'军绿 / Army Green',h:'#5A6A27',c:'MB11'},{n:'深森林绿 / Deep Forest',h:'#045F45',c:'MB12'},{n:'淡绿 / Pale Green',h:'#E2FFB3',c:'MB13'},{n:'青草绿 / Grass Green',h:'#9DD12E',c:'MB14'},{n:'深青绿 / Deep Teal Green',h:'#254B3C',c:'MB15'},{n:'浅青绿 / Light Teal Green',h:'#D0FCAD',c:'MB16'},{n:'橄榄绿 / Olive',h:'#8CA12A',c:'MB17'},{n:'黄绿亮 / Bright Yellow-Green',h:'#D2D958',c:'MB18'},{n:'翡翠绿 / Emerald',h:'#49BCA9',c:'MB19'},{n:'薄荷淡绿 / Mint Light',h:'#E8FDEC',c:'MB20'},{n:'深蓝绿 / Deep Blue-Green',h:'#188B81',c:'MB21'},{n:'深青 / Deep Teal',h:'#0C5C5B',c:'MB22'},{n:'橄榄棕 / Olive Brown',h:'#3D461B',c:'MB23'},{n:'柔和黄绿 / Soft Yellow-Green',h:'#EAFCB6',c:'MB24'},{n:'墨绿 / Ink Green',h:'#538771',c:'MB25'},{n:'棕绿 / Brown-Green',h:'#8A7A40',c:'MB26'},{n:'淡灰绿 / Pale Gray-Green',h:'#D2DEB6',c:'MB27'},{n:'浅薄荷绿 / Light Mint',h:'#9FF4C2',c:'MB28'},{n:'黄绿色 / Yellow-Green',h:'#BBD747',c:'MB29'},{n:'淡黄绿 / Pale Yellow-Green',h:'#F5FFE6',c:'MB30'},{n:'浅草绿 / Light Grass',h:'#BFE1C2',c:'MB31'},{n:'灰绿 / Gray-Green',h:'#9FBA5C',c:'MB32'},{n:'淡白绿 / Pale White-Green',h:'#D5E3DE',c:'MC1'},{n:'亮青 / Bright Cyan',h:'#BBF1F4',c:'MC2'},{n:'浅青 / Light Cyan',h:'#73C0DF',c:'MC3'},{n:'天青 / Sky Cyan',h:'#33B3E1',c:'MC4'},{n:'深天青 / Deep Sky',h:'#00A3CA',c:'MC5'},{n:'浅蓝 / Light Blue',h:'#58A0D9',c:'MC6'},{n:'中蓝 / Medium Blue',h:'#0588CC',c:'MC7'},{n:'深蓝 / Deep Blue',h:'#005F9E',c:'MC8'},{n:'皇蓝 / Royal Blue',h:'#086FB9',c:'MC9'},{n:'天空蓝 / Sky Blue',h:'#52B4E0',c:'MC10'},{n:'松绿蓝 / Pine Blue',h:'#00A9B9',c:'MC11'},{n:'深夜蓝 / Midnight Blue',h:'#1C375A',c:'MC12'},{n:'浅蓝白 / Light Blue-White',h:'#CEE0F0',c:'MC13'},{n:'淡青绿 / Pale Cyan-Green',h:'#EBF5F4',c:'MC14'},{n:'青蓝 / Cyan Blue',h:'#00AAAD',c:'MC15'},{n:'深蓝紫 / Deep Blue-Purple',h:'#004C7D',c:'MC16'},{n:'亮青蓝 / Bright Cyan-Blue',h:'#5BD4F6',c:'MC17'},{n:'深灰蓝 / Deep Gray-Blue',h:'#36515C',c:'MC18'},{n:'深青蓝 / Deep Cyan-Blue',h:'#0F909D',c:'MC19'},{n:'深海蓝 / Deep Sea Blue',h:'#0084B7',c:'MC20'},{n:'淡蓝 / Pale Blue',h:'#DDECFA',c:'MC21'},{n:'灰蓝 / Gray Blue',h:'#84BAC2',c:'MC22'},{n:'浅蓝 / Light Blue',h:'#CBDBDB',c:'MC23'},{n:'空蓝 / Air Blue',h:'#88BDE2',c:'MC24'},{n:'浅青蓝 / Light Cyan-Blue',h:'#B3ECE0',c:'MC25'},{n:'深青蓝 / Deep Cyan-Blue',h:'#3E9EBF',c:'MC26'},{n:'淡紫蓝 / Pale Purple-Blue',h:'#E9F0F3',c:'MC27'},{n:'灰紫蓝 / Gray Purple-Blue',h:'#C2CDE3',c:'MC28'},{n:'深紫蓝 / Deep Purple-Blue',h:'#586B8F',c:'MC29'},{n:'浅紫 / Light Purple',h:'#7292E2',c:'MD1'},{n:'紫罗兰 / Violet',h:'#6E8CCC',c:'MD2'},{n:'中紫 / Medium Purple',h:'#13419A',c:'MD3'},{n:'深紫 / Deep Purple',h:'#1E3175',c:'MD4'},{n:'品红 / Magenta',h:'#B850B2',c:'MD5'},{n:'浅紫罗兰 / Light Violet',h:'#AD92E9',c:'MD6'},{n:'葡萄紫 / Grape',h:'#5F2D91',c:'MD7'},{n:'淡紫 / Pale Purple',h:'#D7CDF1',c:'MD8'},{n:'浅葡萄紫 / Light Grape',h:'#BDB2E6',c:'MD9'},{n:'深葡萄 / Deep Grape',h:'#251B58',c:'MD10'},{n:'灰紫 / Gray Purple',h:'#A2BBE7',c:'MD11'},{n:'玫瑰紫 / Rose Purple',h:'#CF8BBE',c:'MD12'},{n:'深品红 / Deep Magenta',h:'#B80096',c:'MD13'},{n:'紫红 / Purple-Red',h:'#A137A7',c:'MD14'},{n:'深蓝紫 / Deep Blue-Purple',h:'#4A388A',c:'MD15'},{n:'淡紫白 / Pale Purple-White',h:'#DCE8F6',c:'MD16'},{n:'淡蓝紫 / Pale Blue-Purple',h:'#AECEF0',c:'MD17'},{n:'深紫罗兰 / Deep Violet',h:'#B38EDB',c:'MD18'},{n:'淡玫瑰紫 / Pale Rose Purple',h:'#E8D2EA',c:'MD19'},{n:'兰紫 / Orchid Purple',h:'#B460C3',c:'MD20'},{n:'深兰紫 / Deep Orchid',h:'#842A94',c:'MD21'},{n:'深紫蓝 / Deep Purple-Blue',h:'#4B5E9E',c:'MD22'},{n:'浅紫白 / Light Purple-White',h:'#D6D2E2',c:'MD23'},{n:'紫蓝 / Purple-Blue',h:'#7776D1',c:'MD24'},{n:'深紫蓝 / Deep Purple-Blue',h:'#3837A8',c:'MD25'},{n:'淡紫粉 / Pale Purple-Pink',h:'#DDC8DD',c:'MD26'},{n:'浅肉色 / Light Skin',h:'#FDD6C9',c:'ME1'},{n:'淡粉红 / Pale Pink',h:'#FFD8F4',c:'ME2'},{n:'浅粉紫 / Light Pink-Purple',h:'#FFA0C3',c:'ME3'},{n:'粉红 / Pink',h:'#F67AAB',c:'ME4'},{n:'亮粉红 / Bright Pink',h:'#DA5B95',c:'ME5'},{n:'深粉红 / Deep Pink',h:'#FF4B78',c:'ME6'},{n:'暗粉红 / Dark Pink',h:'#9E156B',c:'ME7'},{n:'浅粉 / Light Pink',h:'#FFE1E6',c:'ME8'},{n:'兰粉 / Orchid Pink',h:'#F378CA',c:'ME9'},{n:'深兰粉 / Deep Orchid Pink',h:'#BE316D',c:'ME10'},{n:'浅肤色 / Light Skin',h:'#FFE8DA',c:'ME11'},{n:'淡肤色 / Pale Skin',h:'#FFA5C6',c:'ME12'},{n:'深品红 / Deep Magenta',h:'#B53883',c:'ME13'},{n:'浅杏粉 / Light Apricot Pink',h:'#FFDDC7',c:'ME14'},{n:'浅粉肤 / Light Pink Skin',h:'#E5C6D0',c:'ME15'},{n:'淡米白 / Pale Cream',h:'#F9F2EB',c:'ME16'},{n:'淡粉白 / Pale Pink-White',h:'#E7DCE6',c:'ME17'},{n:'浅粉白 / Light Pink-White',h:'#FFD3E6',c:'ME18'},{n:'淡粉 / Pale Pink',h:'#FFD5EC',c:'ME19'},{n:'灰粉 / Gray Pink',h:'#F3DCE8',c:'ME20'},{n:'棕粉 / Brown Pink',h:'#BD9CA3',c:'ME21'},{n:'灰棕粉 / Gray Brown Pink',h:'#C578A5',c:'ME22'},{n:'深灰粉 / Deep Gray Pink',h:'#A37A9B',c:'ME23'},{n:'浅紫粉 / Light Purple Pink',h:'#F4E8FF',c:'ME24'},{n:'浅红 / Light Red',h:'#FF7F67',c:'MF1'},{n:'深红 / Deep Red',h:'#FF5D46',c:'MF2'},{n:'砖红 / Brick Red',h:'#E3564A',c:'MF3'},{n:'亮红 / Bright Red',h:'#C7270D',c:'MF4'},{n:'正红 / True Red',h:'#BE0A27',c:'MF5'},{n:'深棕红 / Deep Brown Red',h:'#83411E',c:'MF6'},{n:'暗棕红 / Dark Brown Red',h:'#730037',c:'MF7'},{n:'深红 / Dark Red',h:'#AB0022',c:'MF8'},{n:'浅红 / Light Red',h:'#DE7995',c:'MF9'},{n:'棕红 / Brown Red',h:'#AB613C',c:'MF10'},{n:'深棕 / Deep Brown',h:'#5C2929',c:'MF11'},{n:'玫瑰红 / Rose Red',h:'#F34461',c:'MF12'},{n:'番茄红 / Tomato Red',h:'#C64239',c:'MF13'},{n:'浅粉红 / Light Pink-Red',h:'#FFA5BB',c:'MF14'},{n:'深绯红 / Deep Crimson',h:'#BC0018',c:'MF15'},{n:'浅肉红 / Light Flesh Red',h:'#FFD7CB',c:'MF16'},{n:'浅棕红 / Light Brown Red',h:'#F19D8A',c:'MF17'},{n:'棕红 / Brown Red',h:'#DC7B45',c:'MF18'},{n:'深棕红 / Deep Brown Red',h:'#C74651',c:'MF19'},{n:'灰棕红 / Gray Brown Red',h:'#D8A89E',c:'MF20'},{n:'浅粉棕 / Light Pink-Brown',h:'#EB9DB9',c:'MF21'},{n:'淡粉棕 / Pale Pink-Brown',h:'#FFD4D4',c:'MF22'},{n:'珊瑚红 / Coral Red',h:'#EA8474',c:'MF23'},{n:'玫瑰红 / Rose Red',h:'#F7C1C5',c:'MF24'},{n:'砖红 / Brick Red',h:'#FC5768',c:'MF25'},{n:'淡肤色 / Pale Skin',h:'#FFE7C8',c:'MG1'},{n:'浅肤色 / Light Skin',h:'#FFD6C3',c:'MG2'},{n:'肤色 / Skin',h:'#EEB694',c:'MG3'},{n:'深肤色 / Deep Skin',h:'#D9A58C',c:'MG4'},{n:'棕金 / Brown Gold',h:'#F49630',c:'MG5'},{n:'深棕金 / Deep Brown Gold',h:'#F19937',c:'MG6'},{n:'深棕 / Deep Brown',h:'#AC745B',c:'MG7'},{n:'深棕色 / Dark Brown',h:'#694A42',c:'MG8'},{n:'浅棕 / Light Brown',h:'#F7CC9D',c:'MG9'},{n:'棕色 / Brown',h:'#C7832F',c:'MG10'},{n:'浅棕金 / Light Brown Gold',h:'#D3C391',c:'MG11'},{n:'浅橙棕 / Light Orange Brown',h:'#E6B986',c:'MG12'},{n:'棕红 / Brown Red',h:'#C67B4F',c:'MG13'},{n:'深棕 / Deep Brown',h:'#8D6242',c:'MG14'},{n:'淡米黄 / Pale Cream Yellow',h:'#F6F7E2',c:'MG15'},{n:'浅米肤 / Light Cream Skin',h:'#F2E7D7',c:'MG16'},{n:'深棕灰 / Deep Brown Gray',h:'#786562',c:'MG17'},{n:'浅肤米 / Light Skin Cream',h:'#FEF5EB',c:'MG18'},{n:'橙棕 / Orange Brown',h:'#F0AB47',c:'MG19'},{n:'深橙棕 / Deep Orange Brown',h:'#AE6949',c:'MG20'},{n:'棕灰 / Brown Gray',h:'#BF8C6E',c:'MG21'},{n:'透明 / Transparent',h:'#FFFFFF',c:'MH1'},{n:'极白 / Pure White',h:'#FFFFFF',c:'MH2'},{n:'浅灰 / Light Gray',h:'#9B9B9B',c:'MH3'},{n:'中灰 / Medium Gray',h:'#6D6D6D',c:'MH4'},{n:'深灰 / Deep Gray',h:'#4D4D4D',c:'MH5'},{n:'深深灰 / Very Dark Gray',h:'#3A3A3A',c:'MH6'},{n:'黑色 / Black',h:'#000000',c:'MH7'},{n:'淡棕灰 / Pale Brown Gray',h:'#FFF0F1',c:'MH8'},{n:'淡灰紫 / Pale Gray Purple',h:'#E3E6DF',c:'MH9'},{n:'浅灰 / Light Gray',h:'#E2E0E7',c:'MH10'},{n:'灰色 / Gray',h:'#BCB8B5',c:'MH11'},{n:'淡米白 / Pale Cream White',h:'#F7F3E1',c:'MH12'},{n:'淡紫灰 / Pale Purple Gray',h:'#EADDC8',c:'MH13'},{n:'灰绿 / Gray Green',h:'#B8C8C5',c:'MH14'},{n:'淡灰绿 / Pale Gray Green',h:'#99ABAC',c:'MH15'},{n:'深灰 / Dark Gray',h:'#444236',c:'MH16'},{n:'淡灰 / Pale Gray',h:'#FAFBF5',c:'MH17'},{n:'淡白 / Pale White',h:'#FEFEEE',c:'MH18'},{n:'淡米灰 / Pale Cream Gray',h:'#FBF2E4',c:'MH19'},{n:'中灰 / Medium Gray',h:'#9EAEAD',c:'MH20'},{n:'淡黄白 / Pale Yellow White',h:'#FDFFF2',c:'MH21'},{n:'浅灰 / Light Gray',h:'#EDEDE7',c:'MH22'},{n:'灰绿 / Gray Green',h:'#B4B8A7',c:'MH23'},{n:'灰绿 / Gray Green',h:'#AEBBA8',c:'MM1'},{n:'深灰绿 / Deep Gray Green',h:'#729376',c:'MM2'},{n:'蓝灰绿 / Blue Gray Green',h:'#6A8890',c:'MM3'},{n:'淡棕灰 / Pale Brown Gray',h:'#BEB39D',c:'MM4'},{n:'灰棕 / Gray Brown',h:'#B8B78C',c:'MM5'},{n:'深灰棕 / Deep Gray Brown',h:'#B2AC93',c:'MM6'},{n:'灰棕 / Gray Brown',h:'#BC9F94',c:'MM7'},{n:'棕灰 / Brown Gray',h:'#968381',c:'MM8'},{n:'深棕 / Deep Brown',h:'#B39D88',c:'MM9'},{n:'紫灰 / Purple Gray',h:'#B796A3',c:'MM10'},{n:'深紫灰 / Deep Purple Gray',h:'#B096B9',c:'MM11'},{n:'深棕灰 / Deep Brown Gray',h:'#685951',c:'MM12'},{n:'棕色 / Brown',h:'#C79582',c:'MM13'},{n:'深棕 / Deep Brown',h:'#CA694F',c:'MM14'},{n:'深灰 / Deep Gray',h:'#929FA9',c:'MM15'}]},
+  {id:'COCO291', label:'COCO 291 色', colors:[{n:'A01',h:'#FEFFFF',c:'A01'},{n:'A02',h:'#FDFBFF',c:'A02'},{n:'A03',h:'#FFFDF0',c:'A03'},{n:'A04',h:'#FFF5ED',c:'A04'},{n:'A05',h:'#F6EFE2',c:'A05'},{n:'A06',h:'#F5ECD2',c:'A06'},{n:'A07',h:'#F1EDED',c:'A07'},{n:'A08',h:'#EDEDED',c:'A08'},{n:'A09',h:'#E7D6DB',c:'A09'},{n:'A10',h:'#EEE9EA',c:'A10'},{n:'A11',h:'#FFFBE1',c:'A11'},{n:'A12',h:'#CACAD4',c:'A12'},{n:'B01',h:'#CECDD5',c:'B01'},{n:'B02',h:'#CFD7D3',c:'B02'},{n:'B03',h:'#B6B1BA',c:'B03'},{n:'B04',h:'#98A6A8',c:'B04'},{n:'B05',h:'#89858C',c:'B05'},{n:'B06',h:'#48464E',c:'B06'},{n:'B07',h:'#2F2B2F',c:'B07'},{n:'B08',h:'#1D1414',c:'B08'},{n:'B09',h:'#000000',c:'B09'},{n:'B10',h:'#949FA3',c:'B10'},{n:'B11',h:'#9A9D94',c:'B11'},{n:'C01',h:'#FD4E6A',c:'C01'},{n:'C02',h:'#FC3D46',c:'C02'},{n:'C03',h:'#F74941',c:'C03'},{n:'C04',h:'#F35744',c:'C04'},{n:'C05',h:'#FD543D',c:'C05'},{n:'C06',h:'#FC283C',c:'C06'},{n:'C07',h:'#E7002F',c:'C07'},{n:'C08',h:'#D30022',c:'C08'},{n:'C09',h:'#BC0028',c:'C09'},{n:'C10',h:'#971937',c:'C10'},{n:'D01',h:'#FFDD99',c:'D01'},{n:'D02',h:'#FEBE7D',c:'D02'},{n:'D03',h:'#F4D738',c:'D03'},{n:'D04',h:'#FFC365',c:'D04'},{n:'D05',h:'#FEAC4C',c:'D05'},{n:'D06',h:'#FF995B',c:'D06'},{n:'D07',h:'#F77C31',c:'D07'},{n:'D08',h:'#FE8B4C',c:'D08'},{n:'E01',h:'#FFFFD5',c:'E01'},{n:'E02',h:'#FAF4C8',c:'E02'},{n:'E03',h:'#FFFF9F',c:'E03'},{n:'E04',h:'#FFF365',c:'E04'},{n:'E05',h:'#FEFF8B',c:'E05'},{n:'E06',h:'#FFE36E',c:'E06'},{n:'E07',h:'#FBED56',c:'E07'},{n:'E08',h:'#FFDA45',c:'E08'},{n:'E09',h:'#FFD568',c:'E09'},{n:'E10',h:'#FFE395',c:'E10'},{n:'E11',h:'#F4F57D',c:'E11'},{n:'E12',h:'#E6C9B7',c:'E12'},{n:'E13',h:'#F7F8A2',c:'E13'},{n:'E14',h:'#FFD67D',c:'E14'},{n:'E15',h:'#FFC830',c:'E15'},{n:'F01',h:'#EEFCA5',c:'F01'},{n:'F02',h:'#CAEB7B',c:'F02'},{n:'F03',h:'#C5ED9C',c:'F03'},{n:'F04',h:'#9EF780',c:'F04'},{n:'F05',h:'#E6EE31',c:'F05'},{n:'F06',h:'#ADE946',c:'F06'},{n:'F07',h:'#E6EE49',c:'F07'},{n:'F08',h:'#63F347',c:'F08'},{n:'F09',h:'#5DE035',c:'F09'},{n:'F10',h:'#35E352',c:'F10'},{n:'F11',h:'#1C9C4F',c:'F11'},{n:'F12',h:'#166F41',c:'F12'},{n:'F13',h:'#9BB13A',c:'F13'},{n:'F14',h:'#5D722A',c:'F14'},{n:'F15',h:'#2E5132',c:'F15'},{n:'F16',h:'#27523A',c:'F16'},{n:'F17',h:'#303A21',c:'F17'},{n:'F18',h:'#4E846D',c:'F18'},{n:'F19',h:'#8D7A35',c:'F19'},{n:'F20',h:'#CCE1AF',c:'F20'},{n:'F21',h:'#9EE5B9',c:'F21'},{n:'F22',h:'#C5E254',c:'F22'},{n:'F23',h:'#E2FCB1',c:'F23'},{n:'F24',h:'#B0E792',c:'F24'},{n:'F25',h:'#9CAB5A',c:'F25'},{n:'G01',h:'#E8FFE7',c:'G01'},{n:'G02',h:'#C2F0CC',c:'G02'},{n:'G03',h:'#95D3C2',c:'G03'},{n:'G04',h:'#65E2A6',c:'G04'},{n:'G05',h:'#3DAF80',c:'G05'},{n:'G06',h:'#24B88C',c:'G06'},{n:'G07',h:'#156A6B',c:'G07'},{n:'G08',h:'#0B3C43',c:'G08'},{n:'GB1',h:'#DAABB3',c:'GB1'},{n:'GB2',h:'#D6AA87',c:'GB2'},{n:'GB3',h:'#C1BD8D',c:'GB3'},{n:'GB4',h:'#96869F',c:'GB4'},{n:'GB5',h:'#8490A6',c:'GB5'},{n:'GB6',h:'#94BFE2',c:'GB6'},{n:'GB7',h:'#E2A9D2',c:'GB7'},{n:'GB8',h:'#AB91C0',c:'GB8'},{n:'H01',h:'#CDE8FF',c:'H01'},{n:'H02',h:'#D5FDFF',c:'H02'},{n:'H03',h:'#A9F9FC',c:'H03'},{n:'H04',h:'#A0E2FB',c:'H04'},{n:'H05',h:'#41CCFF',c:'H05'},{n:'H06',h:'#BEDDFF',c:'H06'},{n:'H07',h:'#01ACEB',c:'H07'},{n:'H08',h:'#50AAF0',c:'H08'},{n:'H09',h:'#3EBCE2',c:'H09'},{n:'H10',h:'#28DDDE',c:'H10'},{n:'H11',h:'#22C4C6',c:'H11'},{n:'H12',h:'#1887A2',c:'H12'},{n:'H13',h:'#3677D2',c:'H13'},{n:'H14',h:'#0F54C0',c:'H14'},{n:'H15',h:'#2F54AF',c:'H15'},{n:'H16',h:'#324BCA',c:'H16'},{n:'H17',h:'#176DAF',c:'H17'},{n:'H18',h:'#1557A8',c:'H18'},{n:'H19',h:'#04D1F6',c:'H19'},{n:'H20',h:'#182A84',c:'H20'},{n:'H21',h:'#333A95',c:'H21'},{n:'H22',h:'#2F1F90',c:'H22'},{n:'H23',h:'#1C334D',c:'H23'},{n:'H24',h:'#1D3344',c:'H24'},{n:'H25',h:'#67B4BE',c:'H25'},{n:'H26',h:'#C8E2FF',c:'H26'},{n:'H27',h:'#7CC4FF',c:'H27'},{n:'H28',h:'#A9E5E5',c:'H28'},{n:'H29',h:'#3CAED8',c:'H29'},{n:'H30',h:'#D3DFFA',c:'H30'},{n:'H31',h:'#BBCFED',c:'H31'},{n:'H32',h:'#34488E',c:'H32'},{n:'J01',h:'#E3E1EE',c:'J01'},{n:'J02',h:'#EBDAFC',c:'J02'},{n:'J03',h:'#E2D3FF',c:'J03'},{n:'J04',h:'#D5B9F8',c:'J04'},{n:'J05',h:'#C4D4F6',c:'J05'},{n:'J06',h:'#B9BAE1',c:'J06'},{n:'J07',h:'#AEB4F2',c:'J07'},{n:'J08',h:'#858EDD',c:'J08'},{n:'J09',h:'#D8C3D7',c:'J09'},{n:'J10',h:'#DE9AD4',c:'J10'},{n:'J11',h:'#AC7BDE',c:'J11'},{n:'J12',h:'#B843C5',c:'J12'},{n:'J13',h:'#A45EC7',c:'J13'},{n:'J14',h:'#B90095',c:'J14'},{n:'J15',h:'#8854B3',c:'J15'},{n:'J16',h:'#8B279B',c:'J16'},{n:'J17',h:'#9C32B2',c:'J17'},{n:'J18',h:'#9A009B',c:'J18'},{n:'J19',h:'#361851',c:'J19'},{n:'J20',h:'#7786E5',c:'J20'},{n:'J21',h:'#494FC7',c:'J21'},{n:'J22',h:'#DFC2F8',c:'J22'},{n:'K01',h:'#FFF3EB',c:'K01'},{n:'K02',h:'#FCDDD2',c:'K02'},{n:'K03',h:'#FDD3CC',c:'K03'},{n:'K04',h:'#F8C7C9',c:'K04'},{n:'K05',h:'#FFD1BA',c:'K05'},{n:'K06',h:'#FEC2A6',c:'K06'},{n:'K07',h:'#FFA9AD',c:'K07'},{n:'K08',h:'#FD957B',c:'K08'},{n:'K09',h:'#FE9F72',c:'K09'},{n:'K10',h:'#FD7C72',c:'K10'},{n:'K11',h:'#FFE2EA',c:'K11'},{n:'K12',h:'#FFDBE9',c:'K12'},{n:'K13',h:'#FFC7DB',c:'K13'},{n:'K14',h:'#FEBAD5',c:'K14'},{n:'K15',h:'#FEC0DF',c:'K15'},{n:'K16',h:'#F78FC3',c:'K16'},{n:'K17',h:'#FFB7E7',c:'K17'},{n:'K18',h:'#E970CC',c:'K18'},{n:'K19',h:'#F551A2',c:'K19'},{n:'K20',h:'#E2677A',c:'K20'},{n:'K21',h:'#E8649E',c:'K21'},{n:'K22',h:'#F13D74',c:'K22'},{n:'K23',h:'#D33793',c:'K23'},{n:'K24',h:'#B5006D',c:'K24'},{n:'K25',h:'#C63478',c:'K25'},{n:'K26',h:'#D8C7D1',c:'K26'},{n:'K27',h:'#BD9DA1',c:'K27'},{n:'K28',h:'#B785A1',c:'K28'},{n:'K29',h:'#937A8D',c:'K29'},{n:'K30',h:'#E1BCE8',c:'K30'},{n:'K31',h:'#E69C79',c:'K31'},{n:'K32',h:'#D37C46',c:'K32'},{n:'K33',h:'#C1444A',c:'K33'},{n:'K34',h:'#CD9391',c:'K34'},{n:'K35',h:'#F7B4C6',c:'K35'},{n:'K36',h:'#FDC0D0',c:'K36'},{n:'K37',h:'#F67E66',c:'K37'},{n:'K38',h:'#E698AA',c:'K38'},{n:'K39',h:'#E54B4F',c:'K39'},{n:'L01',h:'#D50D21',c:'L01'},{n:'L02',h:'#F92F83',c:'L02'},{n:'L03',h:'#FD8324',c:'L03'},{n:'L04',h:'#F8EC31',c:'L04'},{n:'L05',h:'#35C75B',c:'L05'},{n:'L06',h:'#238891',c:'L06'},{n:'L07',h:'#19779D',c:'L07'},{n:'L08',h:'#1A60C3',c:'L08'},{n:'L09',h:'#9A56B4',c:'L09'},{n:'L10',h:'#FFDB4C',c:'L10'},{n:'L11',h:'#FFEBFB',c:'L11'},{n:'L12',h:'#D8D5CE',c:'L12'},{n:'L13',h:'#55514C',c:'L13'},{n:'L14',h:'#FFFFFF',c:'L14'},{n:'M01',h:'#FCF7F8',c:'M01'},{n:'M02',h:'#B0A9AC',c:'M02'},{n:'M03',h:'#AFDCAB',c:'M03'},{n:'M04',h:'#FEA49F',c:'M04'},{n:'M05',h:'#EE8C3E',c:'M05'},{n:'M06',h:'#5FD0A7',c:'M06'},{n:'M07',h:'#EB9270',c:'M07'},{n:'M08',h:'#F0D958',c:'M08'},{n:'M09',h:'#D9D9D9',c:'M09'},{n:'M10',h:'#D9C7EA',c:'M10'},{n:'M11',h:'#F3ECC9',c:'M11'},{n:'M12',h:'#E6EEF2',c:'M12'},{n:'M13',h:'#AACBEF',c:'M13'},{n:'M14',h:'#337680',c:'M14'},{n:'M15',h:'#668575',c:'M15'},{n:'M16',h:'#FEBF45',c:'M16'},{n:'M17',h:'#FEA324',c:'M17'},{n:'M18',h:'#FEB89F',c:'M18'},{n:'M19',h:'#FFFEEC',c:'M19'},{n:'M20',h:'#ECBEBF',c:'M20'},{n:'M21',h:'#FEBECF',c:'M21'},{n:'M22',h:'#E4A89F',c:'M22'},{n:'M23',h:'#A56268',c:'M23'},{n:'N01',h:'#FD6FB4',c:'N01'},{n:'N02',h:'#FEB481',c:'N02'},{n:'N03',h:'#D7FAA0',c:'N03'},{n:'N04',h:'#8BDBFA',c:'N04'},{n:'N05',h:'#E987EA',c:'N05'},{n:'S1',h:'#9FE4DF',c:'S1'},{n:'S2',h:'#77CEE9',c:'S2'},{n:'S3',h:'#3ECFCA',c:'S3'},{n:'S4',h:'#4A867A',c:'S4'},{n:'S5',h:'#7FCD9D',c:'S5'},{n:'S6',h:'#CDE55D',c:'S6'},{n:'S7',h:'#E8C7B4',c:'S7'},{n:'S8',h:'#AD6F3C',c:'S8'},{n:'S9',h:'#6C372F',c:'S9'},{n:'S10',h:'#FEB872',c:'S10'},{n:'S11',h:'#F3C1C0',c:'S11'},{n:'S12',h:'#C9675E',c:'S12'},{n:'S13',h:'#D293BE',c:'S13'},{n:'S14',h:'#EA8CB1',c:'S14'},{n:'S15',h:'#9C87D6',c:'S15'},{n:'W1',h:'#FFFF00',c:'W1'},{n:'W2',h:'#FFEBFA',c:'W2'},{n:'W3',h:'#F2A5E8',c:'W3'},{n:'W4',h:'#E9EC91',c:'W4'},{n:'W5',h:'#76CEDE',c:'W5'},{n:'Y01',h:'#BCC6B8',c:'Y01'},{n:'Y02',h:'#8AA386',c:'Y02'},{n:'Y03',h:'#697D80',c:'Y03'},{n:'Y04',h:'#E3D2BC',c:'Y04'},{n:'Y05',h:'#D0CCAA',c:'Y05'},{n:'Y06',h:'#B0A782',c:'Y06'},{n:'Y07',h:'#B4A497',c:'Y07'},{n:'Y08',h:'#B38281',c:'Y08'},{n:'Y09',h:'#A58767',c:'Y09'},{n:'Y10',h:'#C5B2BC',c:'Y10'},{n:'Y11',h:'#9F7594',c:'Y11'},{n:'Y12',h:'#644749',c:'Y12'},{n:'Y13',h:'#D19066',c:'Y13'},{n:'Y14',h:'#C77362',c:'Y14'},{n:'Y15',h:'#757D78',c:'Y15'},{n:'Z01',h:'#FFE4CC',c:'Z01'},{n:'Z02',h:'#FFE2CE',c:'Z02'},{n:'Z03',h:'#FCF9E0',c:'Z03'},{n:'Z04',h:'#F2D9BA',c:'Z04'},{n:'Z05',h:'#FFC4AA',c:'Z05'},{n:'Z06',h:'#F4C3A5',c:'Z06'},{n:'Z07',h:'#E0C593',c:'Z07'},{n:'Z08',h:'#E1B383',c:'Z08'},{n:'Z09',h:'#E6B483',c:'Z09'},{n:'Z10',h:'#EDB045',c:'Z10'},{n:'Z11',h:'#E99C17',c:'Z11'},{n:'Z12',h:'#E07935',c:'Z12'},{n:'Z13',h:'#FFC890',c:'Z13'},{n:'Z14',h:'#B7714A',c:'Z14'},{n:'Z15',h:'#D98C39',c:'Z15'},{n:'Z16',h:'#78524B',c:'Z16'},{n:'Z17',h:'#8D614C',c:'Z17'},{n:'Z18',h:'#9D5B3E',c:'Z18'},{n:'Z19',h:'#A94023',c:'Z19'},{n:'Z20',h:'#8A4526',c:'Z20'},{n:'Z21',h:'#943630',c:'Z21'},{n:'Z22',h:'#753832',c:'Z22'},{n:'Z23',h:'#5A2121',c:'Z23'},{n:'Z24',h:'#B88558',c:'Z24'}]},
+  {id:'MARD291', label:'MARD 291 色', colors:[{n:'A1',h:'#FAF4C8',c:'A1'},{n:'A2',h:'#FFFFD5',c:'A2'},{n:'A3',h:'#FEFF8B',c:'A3'},{n:'A4',h:'#FBED56',c:'A4'},{n:'A5',h:'#F4D738',c:'A5'},{n:'A6',h:'#FEAC4C',c:'A6'},{n:'A7',h:'#FE8B4C',c:'A7'},{n:'A8',h:'#FFDA45',c:'A8'},{n:'A9',h:'#FF995B',c:'A9'},{n:'A10',h:'#F77C31',c:'A10'},{n:'A11',h:'#FFDD99',c:'A11'},{n:'A12',h:'#FE9F72',c:'A12'},{n:'A13',h:'#FFC365',c:'A13'},{n:'A14',h:'#FD543D',c:'A14'},{n:'A15',h:'#FFF365',c:'A15'},{n:'A16',h:'#FFFF9F',c:'A16'},{n:'A17',h:'#FFE36E',c:'A17'},{n:'A18',h:'#FEBE7D',c:'A18'},{n:'A19',h:'#FD7C72',c:'A19'},{n:'A20',h:'#FFD568',c:'A20'},{n:'A21',h:'#FFE395',c:'A21'},{n:'A22',h:'#F4F57D',c:'A22'},{n:'A23',h:'#E6C9B7',c:'A23'},{n:'A24',h:'#F7F8A2',c:'A24'},{n:'A25',h:'#FFD67D',c:'A25'},{n:'A26',h:'#FFC830',c:'A26'},{n:'B1',h:'#E6EE31',c:'B1'},{n:'B2',h:'#63F347',c:'B2'},{n:'B3',h:'#9EF780',c:'B3'},{n:'B4',h:'#5DE035',c:'B4'},{n:'B5',h:'#35E352',c:'B5'},{n:'B6',h:'#65E2A6',c:'B6'},{n:'B7',h:'#3DAF80',c:'B7'},{n:'B8',h:'#1C9C4F',c:'B8'},{n:'B9',h:'#27523A',c:'B9'},{n:'B10',h:'#95D3C2',c:'B10'},{n:'B11',h:'#5D722A',c:'B11'},{n:'B12',h:'#166F41',c:'B12'},{n:'B13',h:'#CAEB7B',c:'B13'},{n:'B14',h:'#ADE946',c:'B14'},{n:'B15',h:'#2E5132',c:'B15'},{n:'B16',h:'#C5ED9C',c:'B16'},{n:'B17',h:'#9BB13A',c:'B17'},{n:'B18',h:'#E6EE49',c:'B18'},{n:'B19',h:'#24B88C',c:'B19'},{n:'B20',h:'#C2F0CC',c:'B20'},{n:'B21',h:'#156A6B',c:'B21'},{n:'B22',h:'#0B3C43',c:'B22'},{n:'B23',h:'#303A21',c:'B23'},{n:'B24',h:'#EEFCA5',c:'B24'},{n:'B25',h:'#4E846D',c:'B25'},{n:'B26',h:'#8D7A35',c:'B26'},{n:'B27',h:'#CCE1AF',c:'B27'},{n:'B28',h:'#9EE5B9',c:'B28'},{n:'B29',h:'#C5E254',c:'B29'},{n:'B30',h:'#E2FCB1',c:'B30'},{n:'B31',h:'#B0E792',c:'B31'},{n:'B32',h:'#9CAB5A',c:'B32'},{n:'C1',h:'#E8FFE7',c:'C1'},{n:'C2',h:'#A9F9FC',c:'C2'},{n:'C3',h:'#A0E2FB',c:'C3'},{n:'C4',h:'#41CCFF',c:'C4'},{n:'C5',h:'#01ACEB',c:'C5'},{n:'C6',h:'#50AAF0',c:'C6'},{n:'C7',h:'#3677D2',c:'C7'},{n:'C8',h:'#0F54C0',c:'C8'},{n:'C9',h:'#324BCA',c:'C9'},{n:'C10',h:'#3EBCE2',c:'C10'},{n:'C11',h:'#28DDDE',c:'C11'},{n:'C12',h:'#1C334D',c:'C12'},{n:'C13',h:'#CDE8FF',c:'C13'},{n:'C14',h:'#D5FDFF',c:'C14'},{n:'C15',h:'#22C4C6',c:'C15'},{n:'C16',h:'#1557A8',c:'C16'},{n:'C17',h:'#04D1F6',c:'C17'},{n:'C18',h:'#1D3344',c:'C18'},{n:'C19',h:'#1887A2',c:'C19'},{n:'C20',h:'#176DAF',c:'C20'},{n:'C21',h:'#BEDDFF',c:'C21'},{n:'C22',h:'#67B4BE',c:'C22'},{n:'C23',h:'#C8E2FF',c:'C23'},{n:'C24',h:'#7CC4FF',c:'C24'},{n:'C25',h:'#A9E5E5',c:'C25'},{n:'C26',h:'#3CAED8',c:'C26'},{n:'C27',h:'#D3DFFA',c:'C27'},{n:'C28',h:'#BBCFED',c:'C28'},{n:'C29',h:'#34488E',c:'C29'},{n:'D1',h:'#AEB4F2',c:'D1'},{n:'D2',h:'#858EDD',c:'D2'},{n:'D3',h:'#2F54AF',c:'D3'},{n:'D4',h:'#182A84',c:'D4'},{n:'D5',h:'#B843C5',c:'D5'},{n:'D6',h:'#AC7BDE',c:'D6'},{n:'D7',h:'#8854B3',c:'D7'},{n:'D8',h:'#E2D3FF',c:'D8'},{n:'D9',h:'#D5B9F8',c:'D9'},{n:'D10',h:'#361851',c:'D10'},{n:'D11',h:'#B9BAE1',c:'D11'},{n:'D12',h:'#DE9AD4',c:'D12'},{n:'D13',h:'#B90095',c:'D13'},{n:'D14',h:'#8B279B',c:'D14'},{n:'D15',h:'#2F1F90',c:'D15'},{n:'D16',h:'#E3E1EE',c:'D16'},{n:'D17',h:'#C4D4F6',c:'D17'},{n:'D18',h:'#A45EC7',c:'D18'},{n:'D19',h:'#D8C3D7',c:'D19'},{n:'D20',h:'#9C32B2',c:'D20'},{n:'D21',h:'#9A009B',c:'D21'},{n:'D22',h:'#333A95',c:'D22'},{n:'D23',h:'#EBDAFC',c:'D23'},{n:'D24',h:'#7786E5',c:'D24'},{n:'D25',h:'#494FC7',c:'D25'},{n:'D26',h:'#DFC2F8',c:'D26'},{n:'E1',h:'#FDD3CC',c:'E1'},{n:'E2',h:'#FEC0DF',c:'E2'},{n:'E3',h:'#FFB7E7',c:'E3'},{n:'E4',h:'#E8649E',c:'E4'},{n:'E5',h:'#F551A2',c:'E5'},{n:'E6',h:'#F13D74',c:'E6'},{n:'E7',h:'#C63478',c:'E7'},{n:'E8',h:'#FFDBE9',c:'E8'},{n:'E9',h:'#E970CC',c:'E9'},{n:'E10',h:'#D33793',c:'E10'},{n:'E11',h:'#FCDDD2',c:'E11'},{n:'E12',h:'#F78FC3',c:'E12'},{n:'E13',h:'#B5006D',c:'E13'},{n:'E14',h:'#FFD1BA',c:'E14'},{n:'E15',h:'#F8C7C9',c:'E15'},{n:'E16',h:'#FFF3EB',c:'E16'},{n:'E17',h:'#FFE2EA',c:'E17'},{n:'E18',h:'#FFC7DB',c:'E18'},{n:'E19',h:'#FEBAD5',c:'E19'},{n:'E20',h:'#D8C7D1',c:'E20'},{n:'E21',h:'#BD9DA1',c:'E21'},{n:'E22',h:'#B785A1',c:'E22'},{n:'E23',h:'#937A8D',c:'E23'},{n:'E24',h:'#E1BCE8',c:'E24'},{n:'F1',h:'#FD957B',c:'F1'},{n:'F2',h:'#FC3D46',c:'F2'},{n:'F3',h:'#F74941',c:'F3'},{n:'F4',h:'#FC283C',c:'F4'},{n:'F5',h:'#E7002F',c:'F5'},{n:'F6',h:'#943630',c:'F6'},{n:'F7',h:'#971937',c:'F7'},{n:'F8',h:'#BC0028',c:'F8'},{n:'F9',h:'#E2677A',c:'F9'},{n:'F10',h:'#8A4526',c:'F10'},{n:'F11',h:'#5A2121',c:'F11'},{n:'F12',h:'#FD4E6A',c:'F12'},{n:'F13',h:'#F35744',c:'F13'},{n:'F14',h:'#FFA9AD',c:'F14'},{n:'F15',h:'#D30022',c:'F15'},{n:'F16',h:'#FEC2A6',c:'F16'},{n:'F17',h:'#E69C79',c:'F17'},{n:'F18',h:'#D37C46',c:'F18'},{n:'F19',h:'#C1444A',c:'F19'},{n:'F20',h:'#CD9391',c:'F20'},{n:'F21',h:'#F7B4C6',c:'F21'},{n:'F22',h:'#FDC0D0',c:'F22'},{n:'F23',h:'#F67E66',c:'F23'},{n:'F24',h:'#E698AA',c:'F24'},{n:'F25',h:'#E54B4F',c:'F25'},{n:'G1',h:'#FFE2CE',c:'G1'},{n:'G2',h:'#FFC4AA',c:'G2'},{n:'G3',h:'#F4C3A5',c:'G3'},{n:'G4',h:'#E1B383',c:'G4'},{n:'G5',h:'#EDB045',c:'G5'},{n:'G6',h:'#E99C17',c:'G6'},{n:'G7',h:'#9D5B3E',c:'G7'},{n:'G8',h:'#753832',c:'G8'},{n:'G9',h:'#E6B483',c:'G9'},{n:'G10',h:'#D98C39',c:'G10'},{n:'G11',h:'#E0C593',c:'G11'},{n:'G12',h:'#FFC890',c:'G12'},{n:'G13',h:'#B7714A',c:'G13'},{n:'G14',h:'#8D614C',c:'G14'},{n:'G15',h:'#FCF9E0',c:'G15'},{n:'G16',h:'#F2D9BA',c:'G16'},{n:'G17',h:'#78524B',c:'G17'},{n:'G18',h:'#FFE4CC',c:'G18'},{n:'G19',h:'#E07935',c:'G19'},{n:'G20',h:'#A94023',c:'G20'},{n:'G21',h:'#B88558',c:'G21'},{n:'H1',h:'#FDFBFF',c:'H1'},{n:'H2',h:'#FEFFFF',c:'H2'},{n:'H3',h:'#B6B1BA',c:'H3'},{n:'H4',h:'#89858C',c:'H4'},{n:'H5',h:'#48464E',c:'H5'},{n:'H6',h:'#2F2B2F',c:'H6'},{n:'H7',h:'#000000',c:'H7'},{n:'H8',h:'#E7D6DB',c:'H8'},{n:'H9',h:'#EDEDED',c:'H9'},{n:'H10',h:'#EEE9EA',c:'H10'},{n:'H11',h:'#CECDD5',c:'H11'},{n:'H12',h:'#FFF5ED',c:'H12'},{n:'H13',h:'#F5ECD2',c:'H13'},{n:'H14',h:'#CFD7D3',c:'H14'},{n:'H15',h:'#98A6A8',c:'H15'},{n:'H16',h:'#1D1414',c:'H16'},{n:'H17',h:'#F1EDED',c:'H17'},{n:'H18',h:'#FFFDF0',c:'H18'},{n:'H19',h:'#F6EFE2',c:'H19'},{n:'H20',h:'#949FA3',c:'H20'},{n:'H21',h:'#FFFBE1',c:'H21'},{n:'H22',h:'#CACAD4',c:'H22'},{n:'H23',h:'#9A9D94',c:'H23'},{n:'M1',h:'#BCC6B8',c:'M1'},{n:'M2',h:'#8AA386',c:'M2'},{n:'M3',h:'#697D80',c:'M3'},{n:'M4',h:'#E3D2BC',c:'M4'},{n:'M5',h:'#D0CCAA',c:'M5'},{n:'M6',h:'#B0A782',c:'M6'},{n:'M7',h:'#B4A497',c:'M7'},{n:'M8',h:'#B38281',c:'M8'},{n:'M9',h:'#A58767',c:'M9'},{n:'M10',h:'#C5B2BC',c:'M10'},{n:'M11',h:'#9F7594',c:'M11'},{n:'M12',h:'#644749',c:'M12'},{n:'M13',h:'#D19066',c:'M13'},{n:'M14',h:'#C77362',c:'M14'},{n:'M15',h:'#757D78',c:'M15'},{n:'P1',h:'#FCF7F8',c:'P1'},{n:'P2',h:'#B0A9AC',c:'P2'},{n:'P3',h:'#AFDCAB',c:'P3'},{n:'P4',h:'#FEA49F',c:'P4'},{n:'P5',h:'#EE8C3E',c:'P5'},{n:'P6',h:'#5FD0A7',c:'P6'},{n:'P7',h:'#EB9270',c:'P7'},{n:'P8',h:'#F0D958',c:'P8'},{n:'P9',h:'#D9D9D9',c:'P9'},{n:'P10',h:'#D9C7EA',c:'P10'},{n:'P11',h:'#F3ECC9',c:'P11'},{n:'P12',h:'#E6EEF2',c:'P12'},{n:'P13',h:'#AACBEF',c:'P13'},{n:'P14',h:'#337680',c:'P14'},{n:'P15',h:'#668575',c:'P15'},{n:'P16',h:'#FEBF45',c:'P16'},{n:'P17',h:'#FEA324',c:'P17'},{n:'P18',h:'#FEB89F',c:'P18'},{n:'P19',h:'#FFFEEC',c:'P19'},{n:'P20',h:'#FEBECF',c:'P20'},{n:'P21',h:'#ECBEBF',c:'P21'},{n:'P22',h:'#E4A89F',c:'P22'},{n:'P23',h:'#A56268',c:'P23'},{n:'Q1',h:'#F2A5E8',c:'Q1'},{n:'Q2',h:'#E9EC91',c:'Q2'},{n:'Q3',h:'#FFFF00',c:'Q3'},{n:'Q4',h:'#FFEBFA',c:'Q4'},{n:'Q5',h:'#76CEDE',c:'Q5'},{n:'R1',h:'#D50D21',c:'R1'},{n:'R2',h:'#F92F83',c:'R2'},{n:'R3',h:'#FD8324',c:'R3'},{n:'R4',h:'#F8EC31',c:'R4'},{n:'R5',h:'#35C75B',c:'R5'},{n:'R6',h:'#238891',c:'R6'},{n:'R7',h:'#19779D',c:'R7'},{n:'R8',h:'#1A60C3',c:'R8'},{n:'R9',h:'#9A56B4',c:'R9'},{n:'R10',h:'#FFDB4C',c:'R10'},{n:'R11',h:'#FFEBFA',c:'R11'},{n:'R12',h:'#D8D5CE',c:'R12'},{n:'R13',h:'#55514C',c:'R13'},{n:'R14',h:'#9FE4DF',c:'R14'},{n:'R15',h:'#77CEE9',c:'R15'},{n:'R16',h:'#3ECFCA',c:'R16'},{n:'R17',h:'#4A867A',c:'R17'},{n:'R18',h:'#7FCD9D',c:'R18'},{n:'R19',h:'#CDE55D',c:'R19'},{n:'R20',h:'#E8C7B4',c:'R20'},{n:'R21',h:'#AD6F3C',c:'R21'},{n:'R22',h:'#6C372F',c:'R22'},{n:'R23',h:'#FEB872',c:'R23'},{n:'R24',h:'#F3C1C0',c:'R24'},{n:'R25',h:'#C9675E',c:'R25'},{n:'R26',h:'#D293BE',c:'R26'},{n:'R27',h:'#EA8CB1',c:'R27'},{n:'R28',h:'#9C87D6',c:'R28'},{n:'T1',h:'#FFFFFF',c:'T1'},{n:'Y1',h:'#FD6FB4',c:'Y1'},{n:'Y2',h:'#FEB481',c:'Y2'},{n:'Y3',h:'#D7FAA0',c:'Y3'},{n:'Y4',h:'#8BDBFA',c:'Y4'},{n:'Y5',h:'#E987EA',c:'Y5'},{n:'ZG1',h:'#DAABB3',c:'ZG1'},{n:'ZG2',h:'#D6AA87',c:'ZG2'},{n:'ZG3',h:'#C1BD8D',c:'ZG3'},{n:'ZG4',h:'#96869F',c:'ZG4'},{n:'ZG5',h:'#8490A6',c:'ZG5'},{n:'ZG6',h:'#94BFE2',c:'ZG6'},{n:'ZG7',h:'#E2A9D2',c:'ZG7'},{n:'ZG8',h:'#AB91C0',c:'ZG8'}]},
+  {id:'MARD221', label:'MARD 221 色', colors:[{n:'A1',h:'#FAF4C8',c:'A1'},{n:'A2',h:'#FFFFD5',c:'A2'},{n:'A3',h:'#FEFF8B',c:'A3'},{n:'A4',h:'#FBED56',c:'A4'},{n:'A5',h:'#F4D738',c:'A5'},{n:'A6',h:'#FEAC4C',c:'A6'},{n:'A7',h:'#FE8B4C',c:'A7'},{n:'A8',h:'#FFDA45',c:'A8'},{n:'A9',h:'#FF995B',c:'A9'},{n:'A10',h:'#F77C31',c:'A10'},{n:'A11',h:'#FFDD99',c:'A11'},{n:'A12',h:'#FE9F72',c:'A12'},{n:'A13',h:'#FFC365',c:'A13'},{n:'A14',h:'#FD543D',c:'A14'},{n:'A15',h:'#FFF365',c:'A15'},{n:'A16',h:'#FFFF9F',c:'A16'},{n:'A17',h:'#FFE36E',c:'A17'},{n:'A18',h:'#FEBE7D',c:'A18'},{n:'A19',h:'#FD7C72',c:'A19'},{n:'A20',h:'#FFD568',c:'A20'},{n:'A21',h:'#FFE395',c:'A21'},{n:'A22',h:'#F4F57D',c:'A22'},{n:'A23',h:'#E6C9B7',c:'A23'},{n:'A24',h:'#F7F8A2',c:'A24'},{n:'A25',h:'#FFD67D',c:'A25'},{n:'A26',h:'#FFC830',c:'A26'},{n:'B1',h:'#E6EE31',c:'B1'},{n:'B2',h:'#63F347',c:'B2'},{n:'B3',h:'#9EF780',c:'B3'},{n:'B4',h:'#5DE035',c:'B4'},{n:'B5',h:'#35E352',c:'B5'},{n:'B6',h:'#65E2A6',c:'B6'},{n:'B7',h:'#3DAF80',c:'B7'},{n:'B8',h:'#1C9C4F',c:'B8'},{n:'B9',h:'#27523A',c:'B9'},{n:'B10',h:'#95D3C2',c:'B10'},{n:'B11',h:'#5D722A',c:'B11'},{n:'B12',h:'#166F41',c:'B12'},{n:'B13',h:'#CAEB7B',c:'B13'},{n:'B14',h:'#ADE946',c:'B14'},{n:'B15',h:'#2E5132',c:'B15'},{n:'B16',h:'#C5ED9C',c:'B16'},{n:'B17',h:'#9BB13A',c:'B17'},{n:'B18',h:'#E6EE49',c:'B18'},{n:'B19',h:'#24B88C',c:'B19'},{n:'B20',h:'#C2F0CC',c:'B20'},{n:'B21',h:'#156A6B',c:'B21'},{n:'B22',h:'#0B3C43',c:'B22'},{n:'B23',h:'#303A21',c:'B23'},{n:'B24',h:'#EEFCA5',c:'B24'},{n:'B25',h:'#4E846D',c:'B25'},{n:'B26',h:'#8D7A35',c:'B26'},{n:'B27',h:'#CCE1AF',c:'B27'},{n:'B28',h:'#9EE5B9',c:'B28'},{n:'B29',h:'#C5E254',c:'B29'},{n:'B30',h:'#E2FCB1',c:'B30'},{n:'B31',h:'#B0E792',c:'B31'},{n:'B32',h:'#9CAB5A',c:'B32'},{n:'C1',h:'#E8FFE7',c:'C1'},{n:'C2',h:'#A9F9FC',c:'C2'},{n:'C3',h:'#A0E2FB',c:'C3'},{n:'C4',h:'#41CCFF',c:'C4'},{n:'C5',h:'#01ACEB',c:'C5'},{n:'C6',h:'#50AAF0',c:'C6'},{n:'C7',h:'#3677D2',c:'C7'},{n:'C8',h:'#0F54C0',c:'C8'},{n:'C9',h:'#324BCA',c:'C9'},{n:'C10',h:'#3EBCE2',c:'C10'},{n:'C11',h:'#28DDDE',c:'C11'},{n:'C12',h:'#1C334D',c:'C12'},{n:'C13',h:'#CDE8FF',c:'C13'},{n:'C14',h:'#D5FDFF',c:'C14'},{n:'C15',h:'#22C4C6',c:'C15'},{n:'C16',h:'#1557A8',c:'C16'},{n:'C17',h:'#04D1F6',c:'C17'},{n:'C18',h:'#1D3344',c:'C18'},{n:'C19',h:'#1887A2',c:'C19'},{n:'C20',h:'#176DAF',c:'C20'},{n:'C21',h:'#BEDDFF',c:'C21'},{n:'C22',h:'#67B4BE',c:'C22'},{n:'C23',h:'#C8E2FF',c:'C23'},{n:'C24',h:'#7CC4FF',c:'C24'},{n:'C25',h:'#A9E5E5',c:'C25'},{n:'C26',h:'#3CAED8',c:'C26'},{n:'C27',h:'#D3DFFA',c:'C27'},{n:'C28',h:'#BBCFED',c:'C28'},{n:'C29',h:'#34488E',c:'C29'},{n:'D1',h:'#AEB4F2',c:'D1'},{n:'D2',h:'#858EDD',c:'D2'},{n:'D3',h:'#2F54AF',c:'D3'},{n:'D4',h:'#182A84',c:'D4'},{n:'D5',h:'#B843C5',c:'D5'},{n:'D6',h:'#AC7BDE',c:'D6'},{n:'D7',h:'#8854B3',c:'D7'},{n:'D8',h:'#E2D3FF',c:'D8'},{n:'D9',h:'#D5B9F8',c:'D9'},{n:'D10',h:'#361851',c:'D10'},{n:'D11',h:'#B9BAE1',c:'D11'},{n:'D12',h:'#DE9AD4',c:'D12'},{n:'D13',h:'#B90095',c:'D13'},{n:'D14',h:'#8B279B',c:'D14'},{n:'D15',h:'#2F1F90',c:'D15'},{n:'D16',h:'#E3E1EE',c:'D16'},{n:'D17',h:'#C4D4F6',c:'D17'},{n:'D18',h:'#A45EC7',c:'D18'},{n:'D19',h:'#D8C3D7',c:'D19'},{n:'D20',h:'#9C32B2',c:'D20'},{n:'D21',h:'#9A009B',c:'D21'},{n:'D22',h:'#333A95',c:'D22'},{n:'D23',h:'#EBDAFC',c:'D23'},{n:'D24',h:'#7786E5',c:'D24'},{n:'D25',h:'#494FC7',c:'D25'},{n:'D26',h:'#DFC2F8',c:'D26'},{n:'E1',h:'#FDD3CC',c:'E1'},{n:'E2',h:'#FEC0DF',c:'E2'},{n:'E3',h:'#FFB7E7',c:'E3'},{n:'E4',h:'#E8649E',c:'E4'},{n:'E5',h:'#F551A2',c:'E5'},{n:'E6',h:'#F13D74',c:'E6'},{n:'E7',h:'#C63478',c:'E7'},{n:'E8',h:'#FFDBE9',c:'E8'},{n:'E9',h:'#E970CC',c:'E9'},{n:'E10',h:'#D33793',c:'E10'},{n:'E11',h:'#FCDDD2',c:'E11'},{n:'E12',h:'#F78FC3',c:'E12'},{n:'E13',h:'#B5006D',c:'E13'},{n:'E14',h:'#FFD1BA',c:'E14'},{n:'E15',h:'#F8C7C9',c:'E15'},{n:'E16',h:'#FFF3EB',c:'E16'},{n:'E17',h:'#FFE2EA',c:'E17'},{n:'E18',h:'#FFC7DB',c:'E18'},{n:'E19',h:'#FEBAD5',c:'E19'},{n:'E20',h:'#D8C7D1',c:'E20'},{n:'E21',h:'#BD9DA1',c:'E21'},{n:'E22',h:'#B785A1',c:'E22'},{n:'E23',h:'#937A8D',c:'E23'},{n:'E24',h:'#E1BCE8',c:'E24'},{n:'F1',h:'#FD957B',c:'F1'},{n:'F2',h:'#FC3D46',c:'F2'},{n:'F3',h:'#F74941',c:'F3'},{n:'F4',h:'#FC283C',c:'F4'},{n:'F5',h:'#E7002F',c:'F5'},{n:'F6',h:'#943630',c:'F6'},{n:'F7',h:'#971937',c:'F7'},{n:'F8',h:'#BC0028',c:'F8'},{n:'F9',h:'#E2677A',c:'F9'},{n:'F10',h:'#8A4526',c:'F10'},{n:'F11',h:'#5A2121',c:'F11'},{n:'F12',h:'#FD4E6A',c:'F12'},{n:'F13',h:'#F35744',c:'F13'},{n:'F14',h:'#FFA9AD',c:'F14'},{n:'F15',h:'#D30022',c:'F15'},{n:'F16',h:'#FEC2A6',c:'F16'},{n:'F17',h:'#E69C79',c:'F17'},{n:'F18',h:'#D37C46',c:'F18'},{n:'F19',h:'#C1444A',c:'F19'},{n:'F20',h:'#CD9391',c:'F20'},{n:'F21',h:'#F7B4C6',c:'F21'},{n:'F22',h:'#FDC0D0',c:'F22'},{n:'F23',h:'#F67E66',c:'F23'},{n:'F24',h:'#E698AA',c:'F24'},{n:'F25',h:'#E54B4F',c:'F25'},{n:'G1',h:'#FFE2CE',c:'G1'},{n:'G2',h:'#FFC4AA',c:'G2'},{n:'G3',h:'#F4C3A5',c:'G3'},{n:'G4',h:'#E1B383',c:'G4'},{n:'G5',h:'#EDB045',c:'G5'},{n:'G6',h:'#E99C17',c:'G6'},{n:'G7',h:'#9D5B3E',c:'G7'},{n:'G8',h:'#753832',c:'G8'},{n:'G9',h:'#E6B483',c:'G9'},{n:'G10',h:'#D98C39',c:'G10'},{n:'G11',h:'#E0C593',c:'G11'},{n:'G12',h:'#FFC890',c:'G12'},{n:'G13',h:'#B7714A',c:'G13'},{n:'G14',h:'#8D614C',c:'G14'},{n:'G15',h:'#FCF9E0',c:'G15'},{n:'G16',h:'#F2D9BA',c:'G16'},{n:'G17',h:'#78524B',c:'G17'},{n:'G18',h:'#FFE4CC',c:'G18'},{n:'G19',h:'#E07935',c:'G19'},{n:'G20',h:'#A94023',c:'G20'},{n:'G21',h:'#B88558',c:'G21'},{n:'H1',h:'#FDFBFF',c:'H1'},{n:'H2',h:'#FEFFFF',c:'H2'},{n:'H3',h:'#B6B1BA',c:'H3'},{n:'H4',h:'#89858C',c:'H4'},{n:'H5',h:'#48464E',c:'H5'},{n:'H6',h:'#2F2B2F',c:'H6'},{n:'H7',h:'#000000',c:'H7'},{n:'H8',h:'#E7D6DB',c:'H8'},{n:'H9',h:'#EDEDED',c:'H9'},{n:'H10',h:'#EEE9EA',c:'H10'},{n:'H11',h:'#CECDD5',c:'H11'},{n:'H12',h:'#FFF5ED',c:'H12'},{n:'H13',h:'#F5ECD2',c:'H13'},{n:'H14',h:'#CFD7D3',c:'H14'},{n:'H15',h:'#98A6A8',c:'H15'},{n:'H16',h:'#1D1414',c:'H16'},{n:'H17',h:'#F1EDED',c:'H17'},{n:'H18',h:'#FFFDF0',c:'H18'},{n:'H19',h:'#F6EFE2',c:'H19'},{n:'H20',h:'#949FA3',c:'H20'},{n:'H21',h:'#FFFBE1',c:'H21'},{n:'H22',h:'#CACAD4',c:'H22'},{n:'H23',h:'#9A9D94',c:'H23'},{n:'M1',h:'#BCC6B8',c:'M1'},{n:'M2',h:'#8AA386',c:'M2'},{n:'M3',h:'#697D80',c:'M3'},{n:'M4',h:'#E3D2BC',c:'M4'},{n:'M5',h:'#D0CCAA',c:'M5'},{n:'M6',h:'#B0A782',c:'M6'},{n:'M7',h:'#B4A497',c:'M7'},{n:'M8',h:'#B38281',c:'M8'},{n:'M9',h:'#A58767',c:'M9'},{n:'M10',h:'#C5B2BC',c:'M10'},{n:'M11',h:'#9F7594',c:'M11'},{n:'M12',h:'#644749',c:'M12'},{n:'M13',h:'#D19066',c:'M13'},{n:'M14',h:'#C77362',c:'M14'},{n:'M15',h:'#757D78',c:'M15'}]},
+  {id:'COMMON48', label:'常用 48 色（精选）', colors:[{n:'White',h:'#EAEFEE',c:'80-19001',z:'白'},{n:'Creme',h:'#E1E2BB',c:'80-19002',z:'奶油'},{n:'Toasted Marshmallow',h:'#DEDACE',c:'80-15208',z:'烤棉花糖'},{n:'Yellow',h:'#E7CE3E',c:'80-19003',z:'黄'},{n:'Lemon',h:'#F6D901',c:'80-15269',z:'柠檬'},{n:'Honey',h:'#DA8C2C',c:'80-15249',z:'蜂蜜'},{n:'Orange',h:'#EB7B31',c:'80-19004',z:'橙'},{n:'Tangerine',h:'#FD5918',c:'80-15246',z:'柑橘'},{n:'Apricot',h:'#F5A168',c:'80-15213',z:'杏'},{n:'Red',h:'#B0353C',c:'80-19005',z:'红'},{n:'Tomato',h:'#D14337',c:'80-15211',z:'番茄'},{n:'Brick',h:'#FC9574',c:'80-15273',z:'砖红'},{n:'Coral',h:'#FF9A8B',c:'80-15272',z:'珊瑚'},{n:'Pink',h:'#D45496',c:'80-19083',z:'粉'},{n:'Bubblegum',h:'#D8729A',c:'80-19006',z:'泡泡糖'},{n:'Flamingo',h:'#F2AFB7',c:'80-15203',z:'火烈鸟'},{n:'Fuchsia',h:'#CB59B9',c:'80-15257',z:'紫红'},{n:'Magenta',h:'#E04284',c:'80-19038',z:'品红'},{n:'Raspberry',h:'#983864',c:'80-19088',z:'树莓'},{n:'Purple',h:'#684B86',c:'80-19007',z:'紫'},{n:'Grape',h:'#503B9C',c:'80-15243',z:'葡萄'},{n:'Lavender',h:'#AF9FCE',c:'80-15182',z:'薰衣草'},{n:'Frosted Lilac',h:'#CDB7C3',c:'80-15267',z:'霜丁香'},{n:'Cobalt',h:'#0065B1',c:'80-15200',z:'钴蓝'},{n:'Sky',h:'#4AC0D8',c:'80-15216',z:'天蓝'},{n:'Light Blue',h:'#278CC9',c:'80-19009',z:'浅蓝'},{n:'Dark Blue',h:'#0E5092',c:'80-19008',z:'深蓝'},{n:'Caribbean Sea',h:'#6CC8AD',c:'80-15266',z:'加勒比海'},{n:'Teal',h:'#047F8A',c:'80-15218',z:'青'},{n:'Turquoise',h:'#0098C5',c:'80-19062',z:'绿松石'},{n:'Mint',h:'#B3EED5',c:'80-15240',z:'薄荷'},{n:'Light Green',h:'#18C7B1',c:'80-19011',z:'浅绿'},{n:'Green',h:'#4DAB64',c:'80-19080',z:'绿'},{n:'Dark Green',h:'#007B4E',c:'80-19010',z:'深绿'},{n:'Evergreen',h:'#305545',c:'80-15179',z:'常青'},{n:'Olive',h:'#696E31',c:'80-15220',z:'橄榄'},{n:'Kiwi Lime',h:'#69B845',c:'80-19061',z:'猕猴桃青柠'},{n:'Tan',h:'#C5AC90',c:'80-19035',z:'棕褐'},{n:'Sand',h:'#E5BE9E',c:'80-19098',z:'沙色'},{n:'Light Brown',h:'#936848',c:'80-19021',z:'浅棕'},{n:'Brown',h:'#674C44',c:'80-19012',z:'棕'},{n:'Mocha',h:'#C8B693',c:'80-15239',z:'摩卡'},{n:'Black',h:'#323234',c:'80-19018',z:'黑'},{n:'Grey',h:'#909497',c:'80-19017',z:'灰'},{n:'Light Grey',h:'#B3BAB8',c:'80-15181',z:'浅灰'},{n:'Dark Grey',h:'#585C61',c:'80-19092',z:'深灰'},{n:'Peach',h:'#E9BFB9',c:'80-19033',z:'蜜桃'},{n:'Salmon',h:'#E1747A',c:'80-15204',z:'鲑鱼'}]},
+];
+
+
+/* ============================================================
+ * 核心纯函数（可在 Node 中单独测试）
+ * ============================================================ */
+function hexToRgb(hex){
+  const v=parseInt(hex.slice(1),16);
+  return [(v>>16)&255,(v>>8)&255,v&255];
+}
+function luminance(r,g,b){ return (0.299*r+0.587*g+0.114*b)/255; }
+
+/* sRGB -> Lab (D65) */
+function rgbToLab(r,g,b){
+  r/=255; g/=255; b/=255;
+  r = r>0.04045 ? Math.pow((r+0.055)/1.055,2.4) : r/12.92;
+  g = g>0.04045 ? Math.pow((g+0.055)/1.055,2.4) : g/12.92;
+  b = b>0.04045 ? Math.pow((b+0.055)/1.055,2.4) : b/12.92;
+  let x=(r*0.4124564+g*0.3575761+b*0.1804375)/0.95047;
+  let y=(r*0.2126729+g*0.7151522+b*0.0721750);
+  let z=(r*0.0193339+g*0.1191920+b*0.9503041)/1.08883;
+  const k=7.787, e=0.008856;
+  x = x>e ? Math.cbrt(x) : k*x+16/116;
+  y = y>e ? Math.cbrt(y) : k*y+16/116;
+  z = z>e ? Math.cbrt(z) : k*z+16/116;
+  return [116*y-16, 500*(x-y), 200*(y-z)];
+}
+function labDist(a,b){
+  const dL=a[0]-b[0], dA=a[1]-b[1], dB=a[2]-b[2];
+  return dL*dL+dA*dA+dB*dB;
+}
+function rgbDist(a,b,weighted){
+  const dR=a[0]-b[0], dG=a[1]-b[1], dB=a[2]-b[2];
+  if(weighted) return 2*dR*dR+4*dG*dG+3*dB*dB;
+  return dR*dR+dG*dG+dB*dB;
+}
+/* 预计算查找表；prefix 用于生成无官方色号(或太长)颜色的短色号 */
+function makeLookup(palette, mode, prefix){
+  const items=palette.colors.map((c,i)=>{
+    const raw=c.c||'';
+    const sn=(raw && raw.length<=5) ? raw : (prefix||'')+(i+1);
+    return {hex:c.h, name:c.n, code:raw, zh:c.z||'', sn, gen:!(raw&&raw.length<=5)};
+  });
+  const rgb=items.map(it=>hexToRgb(it.hex));
+  const lab=mode==='lab' ? rgb.map(c=>rgbToLab(c[0],c[1],c[2])) : null;
+  return {items, rgb, lab, mode};
+}
+/* 最近色匹配，返回 palette 项下标 */
+function nearestColor(lookup, r, g, b){
+  const {items, rgb, lab, mode}=lookup;
+  let best=0, bestD=Infinity;
+  if(mode==='lab'){
+    const L=rgbToLab(r,g,b);
+    for(let i=0;i<items.length;i++){
+      const d=labDist(L, lab[i]);
+      if(d<bestD){ bestD=d; best=i; }
+    }
+  } else {
+    const weighted = mode==='wrgb';
+    for(let i=0;i<items.length;i++){
+      const d=rgbDist([r,g,b], rgb[i], weighted);
+      if(d<bestD){ bestD=d; best=i; }
+    }
+  }
+  return best;
+}
+
+/* 采样：img 为 ImageData，把 sw×sh 映射到 cols×rows，返回 Float32Array(cols*rows*3)
+ * mode 'avg' 区域平均 / 'center' 中心点 */
+function samplePixels(img, cols, rows, mode){
+  const sw=img.width, sh=img.height, data=img.data;
+  const n=cols*rows;
+  const out=new Float32Array(n*3);
+  if(mode==='center'){
+    for(let gy=0; gy<rows; gy++){
+      const sy=Math.min(sh-1, Math.floor((gy+0.5)*sh/rows));
+      for(let gx=0; gx<cols; gx++){
+        const sx=Math.min(sw-1, Math.floor((gx+0.5)*sw/cols));
+        const i=(sy*sw+sx)*4, o=(gy*cols+gx)*3;
+        out[o]=data[i]; out[o+1]=data[i+1]; out[o+2]=data[i+2];
+      }
+    }
+    return out;
+  }
+  const cnt=new Float32Array(n);
+  for(let sy=0; sy<sh; sy++){
+    const gy=Math.min(rows-1, (sy*rows/sh)|0);
+    const rowOff=gy*cols;
+    for(let sx=0; sx<sw; sx++){
+      const gx=Math.min(cols-1, (sx*cols/sw)|0);
+      const i=(sy*sw+sx)*4, o=(rowOff+gx)*3;
+      out[o]+=data[i]; out[o+1]+=data[i+1]; out[o+2]+=data[i+2];
+      cnt[rowOff+gx]++;
+    }
+  }
+  for(let i=0;i<n;i++){
+    const c=cnt[i]||1, o=i*3;
+    out[o]=out[o]/c; out[o+1]=out[o+1]/c; out[o+2]=out[o+2]/c;
+  }
+  return out;
+}
+
+/* 量化：samples -> grid（每格 {hex,name,zh,sn,code}） */
+function quantizeGrid(samples, cols, rows, lookup){
+  const grid=new Array(cols*rows);
+  for(let i=0;i<cols*rows;i++){
+    const idx=nearestColor(lookup, samples[i*3], samples[i*3+1], samples[i*3+2]);
+    const it=lookup.items[idx];
+    grid[i]={hex:it.hex, name:it.name, zh:it.zh||'', sn:it.sn, code:'', idx:i};
+  }
+  return grid;
+}
+
+/* 编号：A-Z, a-z, AA...（Excel 风格 bijective base-26） */
+function colorCode(i){
+  let d=i+1, s='';
+  while(d>0){
+    d--;
+    s=String.fromCharCode(65+(d%26))+s;
+    d=(d/26)|0;
+  }
+  return s;
+}
+
+/* 统计：按 hex 聚合，按数量降序；code=字母编号(按用量)，sn=色号(固有) */
+function computeStats(grid){
+  const byHex={};
+  for(const g of grid){
+    if(!byHex[g.hex]) byHex[g.hex]={hex:g.hex, name:g.name, zh:g.zh, sn:g.sn, count:0};
+    byHex[g.hex].count++;
+  }
+  const colors=Object.values(byHex).sort((a,b)=>b.count-a.count);
+  colors.forEach((c,i)=>{ c.code=colorCode(i); c.pct=c.count/grid.length; });
+  const codeByHex={}, snByHex={};
+  colors.forEach(c=>{ codeByHex[c.hex]=c.code; snByHex[c.hex]=c.sn; });
+  for(const g of grid){ g.code=codeByHex[g.hex]; g.sn=snByHex[g.hex]; }
+  return {total:grid.length, colors};
+}
+
+/* 按标注模式取显示值：'sn'=色号 / 'code'=字母编号 / 其他=空串 */
+function labelOf(g, mode){
+  if(mode==='sn') return g.sn;
+  if(mode==='code') return g.code;
+  return '';
+}
+
+/* 自定义色板解析：每行 "名称,#RRGGBB" 或 "#RRGGBB" 或 "名称 #RRGGBB" */
+function parseCustomPalette(text){
+  const colors=[];
+  let n=0;
+  for(let line of text.split(/\r?\n/)){
+    line=line.trim();
+    if(!line) continue;
+    let m=line.match(/#([0-9a-fA-F]{6})/);
+    if(!m) continue;
+    const hex='#'+m[1].toUpperCase();
+    const before=line.slice(0, m.index).replace(/[,，:：;\s]+$/,'').trim();
+    const name=before || ('自定义'+(++n));
+    colors.push({h:hex, n:name, c:'', z:''});
+  }
+  return colors.length ? {label:'自定义色板 '+colors.length+' 色', colors} : null;
+}
+
+/* 图纸 -> CSV（标注模式：'sn' 色号 / 'code' 字母） */
+function gridToCSV(grid, cols, mode){
+  mode=mode||'sn';
+  const rows=(grid.length/cols)|0;
+  let out='\uFEFF行\\列';
+  for(let x=0;x<cols;x++) out+=','+(x+1);
+  for(let y=0;y<rows;y++){
+    out+='\n'+(y+1);
+    for(let x=0;x<cols;x++) out+=','+labelOf(grid[y*cols+x], mode);
+  }
+  return out;
+}
+
+/* 购买清单文本 */
+function makePurchaseList(grid, cols, paletteLabel, mode){
+  mode=mode||'sn';
+  const st=computeStats(grid);
+  const rows=(grid.length/cols)|0;
+  let out='【拼豆购买清单】\n';
+  out+='色板：'+paletteLabel+'\n';
+  out+='图纸：'+cols+' × '+rows+'（'+grid.length+' 豆）\n';
+  out+='总豆数：'+st.total+'\n';
+  out+='----------------------\n';
+  for(const c of st.colors){
+    out+=labelOf(c, mode)+'  '+c.name+(c.zh?'（'+c.zh+'）':'')+'  '+c.hex+'  × '+c.count+'\n';
+  }
+  return out;
+}
+
+/* ============================================================
+ * UI 层
+ * ============================================================ */
+let el, S=null;
+function initUI(){
+  el=(id)=>document.getElementById(id);
+  const $=el;
+  S={
+    img:null, grid:null, cols:0, rows:0,
+    paletteObj:null, highlightHex:null,
+    view:{scale:1,x:0,y:0}, cell:28, dpr:Math.min(2, window.devicePixelRatio||1),
+    pointers:new Map(), pinchDist:0, downX:0, downY:0, downT:0, moved:false, selCell:-1,
+  };
+
+  /* 色板下拉 + 预览 */
+  const palSel=$('palSel');
+  PALETTES.forEach(p=>{
+    const o=document.createElement('option');
+    o.value=p.id; o.textContent=p.label; palSel.appendChild(o);
+  });
+  const customOpt=document.createElement('option');
+  customOpt.value='CUSTOM'; customOpt.textContent='✏️ 自定义色板…';
+  palSel.appendChild(customOpt);
+  function currentPalette(){
+    if(palSel.value==='CUSTOM'){
+      const cp=parseCustomPalette($('customPal').value);
+      return cp || (S.paletteObj && S.paletteObj.id==='CUSTOM' ? S.paletteObj : null);
+    }
+    return PALETTES.find(p=>p.id===palSel.value);
+  }
+  function refreshPalPrev(){
+    const p=PALETTES.find(x=>x.id===palSel.value);
+    const box=$('palPrev'); box.innerHTML='';
+    $('customPal').style.display = palSel.value==='CUSTOM' ? 'block' : 'none';
+    const src = palSel.value==='CUSTOM' ? parseCustomPalette($('customPal').value) : p;
+    if(!src) return;
+    src.colors.slice(0,600).forEach(c=>{
+      const i=document.createElement('i');
+      i.style.background=c.h;
+      i.title=c.n+(c.z?' '+c.z:'')+'  '+c.h;
+      box.appendChild(i);
+    });
+  }
+  palSel.addEventListener('change', refreshPalPrev);
+  $('customPal').addEventListener('input', refreshPalPrev);
+  refreshPalPrev();
+
+  /* 图片导入 */
+  $('btnPick').addEventListener('click', ()=>$('fileInput').click());
+  $('fileInput').addEventListener('change', e=>{
+    if(e.target.files[0]) loadFile(e.target.files[0]);
+    e.target.value='';
+  });
+  const dz=$('dropzone');
+  dz.addEventListener('click', ()=>$('fileInput').click());
+  dz.addEventListener('dragover', e=>{ e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', ()=>dz.classList.remove('over'));
+  dz.addEventListener('drop', e=>{
+    e.preventDefault(); dz.classList.remove('over');
+    if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  });
+  document.addEventListener('paste', e=>{
+    const items=e.clipboardData && e.clipboardData.items;
+    if(!items) return;
+    for(const it of items){
+      if(it.type.startsWith('image/')){ loadFile(it.getAsFile()); return; }
+    }
+  });
+  $('btnDemo').addEventListener('click', genDemo);
+
+  function loadFile(file){
+    if(!file.type.startsWith('image/')){ toast('请选择图片文件'); return; }
+    const url=URL.createObjectURL(file);
+    const im=new Image();
+    im.onload=()=>{ URL.revokeObjectURL(url); $('imgName').textContent='✓ '+file.name; loadImageData(im); };
+    im.onerror=()=>{ URL.revokeObjectURL(url); toast('图片加载失败'); };
+    im.src=url;
+  }
+  function loadImageData(im){
+    const maxDim=1000;
+    const sc=Math.min(1, maxDim/Math.max(im.width, im.height));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1, Math.round(im.width*sc));
+    c.height=Math.max(1, Math.round(im.height*sc));
+    const x=c.getContext('2d');
+    x.drawImage(im, 0, 0, c.width, c.height);
+    S.img={w:c.width, h:c.height, data:x.getImageData(0,0,c.width,c.height)};
+    $('emptyHint').style.display='none';
+    convert();
+  }
+  function genDemo(){
+    const c=document.createElement('canvas'); c.width=512; c.height=512;
+    const x=c.getContext('2d');
+    const sky=x.createLinearGradient(0,0,0,512);
+    sky.addColorStop(0,'#7ec8f7'); sky.addColorStop(.55,'#cdeafc');
+    sky.addColorStop(.72,'#ffeecb'); sky.addColorStop(1,'#ffd9e8');
+    x.fillStyle=sky; x.fillRect(0,0,512,512);
+    x.fillStyle='rgba(255,215,94,.35)'; x.beginPath(); x.arc(398,108,78,0,7); x.fill();
+    x.fillStyle='#ffd75e'; x.beginPath(); x.arc(398,108,46,0,7); x.fill();
+    x.fillStyle='#fff';
+    x.beginPath(); x.ellipse(120,120,52,20,0,0,7); x.fill();
+    x.beginPath(); x.ellipse(150,112,34,18,0,0,7); x.fill();
+    x.beginPath(); x.ellipse(340,158,44,17,0,0,7); x.fill();
+    x.fillStyle='#9ccc9c'; x.beginPath(); x.moveTo(0,330); x.lineTo(150,195); x.lineTo(305,330); x.closePath(); x.fill();
+    x.fillStyle='#7fb069'; x.beginPath(); x.moveTo(180,330); x.lineTo(368,158); x.lineTo(512,330); x.closePath(); x.fill();
+    x.fillStyle='#8bc34a'; x.fillRect(0,340,512,172);
+    x.fillStyle='#66bb6a'; x.fillRect(0,388,512,124);
+    x.fillStyle='#4fc3f7'; x.beginPath(); x.ellipse(256,432,112,38,0,0,7); x.fill();
+    x.fillStyle='rgba(255,255,255,.85)';
+    x.beginPath(); x.ellipse(226,420,46,14,0,0,7); x.fill();
+    for(let i=0;i<2600;i++){
+      x.fillStyle='rgba('+(120+Math.random()*130|0)+','+(140+Math.random()*110|0)+','+(100+Math.random()*120|0)+','+(Math.random()*.35)+')';
+      x.fillRect(Math.random()*512, Math.random()*512, 2, 2);
+    }
+    S.img={w:512, h:512, data:x.getImageData(0,0,512,512)};
+    $('emptyHint').style.display='none';
+    $('imgName').textContent='✓ 示例风景图';
+    convert();
+  }
+
+  /* 尺寸 */
+  const widthRange=$('widthRange'), widthNum=$('widthNum');
+  const heightRange=$('heightRange'), heightNum=$('heightNum');
+  function syncWidth(v){
+    v=Math.max(5, Math.min(200, v|0));
+    widthRange.value=v; widthNum.value=v;
+    updateHeight();
+    markChip(v);
+  }
+  function updateHeight(){
+    if(!S.img) return;
+    if($('lockRatio').checked){
+      const rows=Math.max(2, Math.round(widthNum.value*S.img.h/S.img.w));
+      $('sizeHint').textContent='高度自动：'+rows+' 行（共 '+(widthNum.value*rows)+' 豆）';
+      $('heightRow').style.display='none';
+    } else {
+      $('heightRow').style.display='flex';
+      $('sizeHint').textContent='锁定比例已关闭，可手动设置高度';
+      heightRange.value=heightNum.value;
+    }
+  }
+  function markChip(v){
+    document.querySelectorAll('#presetChips .chip').forEach(ch=>{
+      ch.classList.toggle('on', +ch.dataset.w===v);
+    });
+  }
+  widthRange.addEventListener('input', ()=>syncWidth(widthRange.value));
+  widthNum.addEventListener('change', ()=>syncWidth(widthNum.value));
+  heightRange.addEventListener('input', ()=>{ heightNum.value=heightRange.value; updateHeight(); });
+  heightNum.addEventListener('change', ()=>{ heightRange.value=Math.max(5,Math.min(500,heightNum.value|0)); updateHeight(); });
+  $('lockRatio').addEventListener('change', updateHeight);
+  document.querySelectorAll('#presetChips .chip').forEach(ch=>{
+    ch.addEventListener('click', ()=>syncWidth(+ch.dataset.w));
+  });
+  if(S.img) updateHeight();
+
+  /* 转换 */
+  $('btnConvert').addEventListener('click', convert);
+  $('labelSel').addEventListener('change', ()=>{ if(S.grid){ render(); updateStats(); } });
+  $('snPrefix').addEventListener('change', ()=>{ if(S.grid) convert(); });
+  $('chkGrid').addEventListener('change', render);
+  $('sortSel').addEventListener('change', updateStats);
+
+  /* 缩放 / 平移 */
+  const stage=$('stage'), wrap=$('canvasWrap'), cvs=$('gridCanvas');
+  function applyView(){
+    wrap.style.transform='translate('+S.view.x+'px,'+S.view.y+'px) scale('+S.view.scale+')';
+    $('zoomPct').textContent=Math.round(S.view.scale*100)+'%';
+  }
+  function zoomAt(cx, cy, f){
+    const ns=Math.max(0.04, Math.min(24, S.view.scale*f));
+    const k=ns/S.view.scale;
+    S.view.x=cx-(cx-S.view.x)*k;
+    S.view.y=cy-(cy-S.view.y)*k;
+    S.view.scale=ns;
+    applyView();
+  }
+  function fit(){
+    if(!S.grid) return;
+    const r=stage.getBoundingClientRect();
+    const scale=Math.max(0.04, Math.min(3, Math.min((r.width-48)/(S.cols*S.cell), (r.height-48)/(S.rows*S.cell))));
+    S.view.scale=scale;
+    S.view.x=Math.max(0,(r.width-S.cols*S.cell*scale)/2);
+    S.view.y=Math.max(0,(r.height-S.rows*S.cell*scale)/2);
+    applyView();
+  }
+  stage.addEventListener('wheel', e=>{
+    e.preventDefault();
+    const r=stage.getBoundingClientRect();
+    zoomAt(e.clientX-r.left, e.clientY-r.top, e.deltaY<0?1.14:1/1.14);
+  }, {passive:false});
+  $('btnZoomIn').addEventListener('click', ()=>{ const r=stage.getBoundingClientRect(); zoomAt(r.width/2, r.height/2, 1.3); });
+  $('btnZoomOut').addEventListener('click', ()=>{ const r=stage.getBoundingClientRect(); zoomAt(r.width/2, r.height/2, 1/1.3); });
+  $('btnFit').addEventListener('click', fit);
+  $('btn100').addEventListener('click', ()=>{ const r=stage.getBoundingClientRect(); zoomAt(r.width/2, r.height/2, 1/S.view.scale); });
+  stage.addEventListener('dblclick', fit);
+  /* 手机端统计抽屉 */
+  $('btnStats').addEventListener('click', ()=>{ $('statsPanel').classList.add('show'); });
+  $('btnStatsClose').addEventListener('click', ()=>{ $('statsPanel').classList.remove('show'); });
+
+  /* 指针：拖拽 + 悬停 + 点击换色 + 双指缩放 */
+  function cellFromEvent(cx, cy){
+    const wx=(cx-S.view.x)/S.view.scale, wy=(cy-S.view.y)/S.view.scale;
+    const gx=Math.floor(wx/S.cell), gy=Math.floor(wy/S.cell);
+    if(gx<0||gy<0||gx>=S.cols||gy>=S.rows) return -1;
+    return gy*S.cols+gx;
+  }
+  stage.addEventListener('pointerdown', e=>{
+    stage.setPointerCapture(e.pointerId);
+    S.pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(S.pointers.size===1){
+      S.downX=e.clientX; S.downY=e.clientY; S.downT=Date.now(); S.moved=false;
+    } else if(S.pointers.size===2){
+      const p=[...S.pointers.values()];
+      S.pinchDist=Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y);
+    }
+    stage.classList.add('dragging');
+    hideTip();
+  });
+  stage.addEventListener('pointermove', e=>{
+    if(!S.pointers.has(e.pointerId)) return;
+    const p=S.pointers.get(e.pointerId);
+    const dx=e.clientX-p.x, dy=e.clientY-p.y;
+    S.pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    const r=stage.getBoundingClientRect();
+    if(S.pointers.size===2){
+      const pts=[...S.pointers.values()];
+      const d=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+      if(S.pinchDist>0){
+        const mx=(pts[0].x+pts[1].x)/2-r.left, my=(pts[0].y+pts[1].y)/2-r.top;
+        zoomAt(mx, my, d/S.pinchDist);
+      }
+      S.pinchDist=d;
+      return;
+    }
+    if(S.pointers.size===1){
+      if(Math.abs(e.clientX-S.downX)>5 || Math.abs(e.clientY-S.downY)>5) S.moved=true;
+      if(S.moved){
+        S.view.x+=dx; S.view.y+=dy;
+        applyView();
+      } else {
+        hoverCell(e.clientX-r.left, e.clientY-r.top);
+      }
+    }
+  });
+  function stageUp(e){
+    S.pointers.delete(e.pointerId);
+    S.pinchDist=0;
+    stage.classList.remove('dragging');
+    if(!S.moved && S.pointers.size===0){
+      const r=stage.getBoundingClientRect();
+      const ci=cellFromEvent(e.clientX-r.left, e.clientY-r.top);
+      if(ci>=0) openPicker(ci);
+    }
+  }
+  stage.addEventListener('pointerup', stageUp);
+  stage.addEventListener('pointercancel', stageUp);
+
+  function hoverCell(cx, cy){
+    const ci=cellFromEvent(cx, cy);
+    const tip=$('tooltip');
+    const r=stage.getBoundingClientRect();
+    if(ci<0 || !S.grid){ hideTip(); return; }
+    const g=S.grid[ci];
+    const gx=ci%S.cols, gy=(ci/S.cols)|0;
+    tip.innerHTML='<b>'+labelOf(g, $('labelSel').value)+'</b> · 第'+(gy+1)+'行 第'+(gx+1)+'列<br>'+
+      g.name+(g.zh?' '+g.zh:'')+'<br><span class="tt-hex">'+g.hex+'</span>';
+    tip.style.display='block';
+    const tipR=tip.getBoundingClientRect();
+    let tx=cx+16, ty=cy+14;
+    if(tx+tipR.width>r.width) tx=cx-tipR.width-14;
+    if(ty+tipR.height>r.height) ty=cy-tipR.height-14;
+    tip.style.left=tx+'px'; tip.style.top=ty+'px';
+    $('hoverInfo').textContent='第'+(gy+1)+'行 第'+(gx+1)+'列 · '+labelOf(g, $('labelSel').value)+' '+g.name+(g.zh?' '+g.zh:'');
+  }
+  function hideTip(){ $('tooltip').style.display='none'; }
+
+  /* 换色弹层 */
+  const overlay=$('overlay');
+  function openPicker(ci){
+    const g=S.grid[ci];
+    S.selCell=ci;
+    $('pkHead').innerHTML='<span class="cur" style="background:'+g.hex+'"></span>换色 — 第'+((ci/S.cols)|0+1)+'行 第'+(ci%S.cols+1)+'列 · 当前：'+labelOf(g, $('labelSel').value)+' '+g.name+(g.zh?' '+g.zh:'');
+    const box=$('pkGrid'); box.innerHTML='';
+    const pal=S.paletteObj;
+    if(pal){
+      pal.colors.forEach(c=>{
+        const i=document.createElement('i');
+        i.style.background=c.h;
+        i.title=c.n+(c.z?' '+c.z:'')+'  '+c.h;
+        i.addEventListener('click', ()=>{
+          g.hex=c.h; g.name=c.n; g.zh=c.z||'';
+          closePicker();
+          applyCodesAndRedraw();
+        });
+        box.appendChild(i);
+      });
+    }
+    overlay.classList.add('show');
+  }
+  function closePicker(){ overlay.classList.remove('show'); S.selCell=-1; }
+  $('pkClose').addEventListener('click', closePicker);
+  overlay.addEventListener('click', e=>{ if(e.target===overlay) closePicker(); });
+  $('pkCustom').addEventListener('click', ()=>{
+    const ci=S.selCell;
+    if(ci<0) return;
+    const hex=$('pkColor').value.toUpperCase();
+    S.grid[ci].hex=hex; S.grid[ci].name='自定义'; S.grid[ci].zh='';
+    closePicker();
+    applyCodesAndRedraw();
+  });
+
+  /* 渲染 */
+  function render(){
+    if(!S.grid) return;
+    const cols=S.cols, rows=S.rows, cell=S.cell, grid=S.grid;
+    const ctx=cvs.getContext('2d');
+    cvs.width=cols*cell*S.dpr; cvs.height=rows*cell*S.dpr;
+    cvs.style.width=(cols*cell)+'px'; cvs.style.height=(rows*cell)+'px';
+    ctx.setTransform(S.dpr,0,0,S.dpr,0,0);
+    ctx.clearRect(0,0,cols*cell,rows*cell);
+    const labelMode=$('labelSel').value;
+    const showLabel=labelMode!=='none' && cell>=15;
+    const hl=S.highlightHex;
+    for(let i=0;i<grid.length;i++){
+      const g=grid[i];
+      const x=(i%cols)*cell, y=((i/cols)|0)*cell;
+      if(hl && g.hex!==hl){
+        ctx.fillStyle=dimHex(g.hex, 0.68);
+      } else {
+        ctx.fillStyle=g.hex;
+      }
+      ctx.fillRect(x, y, cell, cell);
+    }
+    if($('chkGrid').checked && cell>=6){
+      ctx.strokeStyle='rgba(0,0,0,.13)';
+      ctx.lineWidth=1;
+      ctx.beginPath();
+      for(let x=0;x<=cols;x++){ ctx.moveTo(x*cell+.5,0); ctx.lineTo(x*cell+.5,rows*cell); }
+      for(let y=0;y<=rows;y++){ ctx.moveTo(0,y*cell+.5); ctx.lineTo(cols*cell,y*cell+.5); }
+      ctx.stroke();
+    }
+    if(showLabel){
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      const fs=Math.max(4.5, cell*0.32);
+      ctx.font='bold '+fs+'px system-ui,sans-serif';
+      for(let i=0;i<grid.length;i++){
+        const g=grid[i];
+        const x=(i%cols)*cell+cell/2, y=((i/cols)|0)*cell+cell/2;
+        ctx.fillStyle=luminance(hexToRgb(g.hex)[0],hexToRgb(g.hex)[1],hexToRgb(g.hex)[2])>0.62 ? 'rgba(40,36,32,.85)' : 'rgba(255,255,255,.92)';
+        ctx.fillText(labelOf(g,labelMode), x, y+1);
+      }
+    }
+    $('gridInfo').innerHTML='<b>'+cols+' × '+rows+'</b> · '+grid.length+' 豆';
+  }
+  function dimHex(hex, k){
+    const [r,g,b]=hexToRgb(hex);
+    const f=(v)=>Math.round(v+(255-v)*k);
+    return 'rgb('+f(r)+','+f(g)+','+f(b)+')';
+  }
+
+  /* 统计面板 */
+  function updateStats(){
+    if(!S.grid){ $('statsList').innerHTML=''; $('totalCount').textContent='0'; return; }
+    const st=computeStats(S.grid);
+    $('totalCount').textContent=st.total;
+    $('statsHint').textContent='共 '+st.colors.length+' 种颜色 · 点击行高亮图纸上的位置';
+    let list=st.colors.slice();
+    if($('sortSel').value==='name') list.sort((a,b)=>a.name.localeCompare(b.name,'zh'));
+    const box=$('statsList'); box.innerHTML='';
+    list.forEach(c=>{
+      const d=document.createElement('div');
+      d.className='srow'+(S.highlightHex===c.hex?' on':'');
+      d.title=c.hex+' · '+c.name;
+      d.innerHTML='<span class="sw" style="background:'+c.hex+'"></span>'+
+        '<span class="cd">'+labelOf(c, $('labelSel').value)+'</span>'+
+        '<span class="nm">'+c.name+(c.zh?' <small>'+c.zh+'</small>':'')+'</span>'+
+        '<span class="ct">×'+c.count+'</span>'+
+        '<span class="bar"><i style="width:'+Math.round(c.pct*100)+'%"></i></span>';
+      d.addEventListener('click', ()=>{
+        S.highlightHex = S.highlightHex===c.hex ? null : c.hex;
+        updateStats(); render();
+        if(window.innerWidth<=1080) $('statsPanel').classList.remove('show');
+      });
+      box.appendChild(d);
+    });
+  }
+  function applyCodesAndRedraw(){
+    if(!S.grid) return;
+    computeStats(S.grid);
+    updateStats(); render();
+  }
+
+  /* 主转换流程 */
+  function convert(){
+    if(!S.img){ toast('请先导入图片'); return; }
+    const cols=Math.max(2, Math.min(200, widthNum.value|0||40));
+    widthNum.value=cols;
+    const lock=$('lockRatio').checked;
+    let rows;
+    if(lock){
+      rows=Math.max(2, Math.round(cols*S.img.h/S.img.w));
+    } else {
+      rows=Math.max(2, Math.min(500, heightNum.value|0||40));
+    }
+    const pal=currentPalette();
+    if(!pal){ toast('自定义色板为空或格式不对，请检查'); refreshPalPrev(); return; }
+    if(pal.colors.length<2){ toast('色板至少需要 2 个颜色'); return; }
+    S.paletteObj=pal;
+    const lookup=makeLookup(pal, $('modeSel').value, $('snPrefix').value.trim());
+    const samples=samplePixels(S.img.data, cols, rows, $('sampleSel').value);
+    S.grid=quantizeGrid(samples, cols, rows, lookup);
+    S.cols=cols; S.rows=rows;
+    S.highlightHex=null;
+    computeStats(S.grid);
+    updateHeight();
+    updateStats();
+    render();
+    fit();
+    toast('已生成 '+cols+' × '+rows+' 图纸，共 '+S.grid.length+' 豆');
+  }
+
+  /* 导出 */
+  function downloadDataURL(url, name){
+    const a=document.createElement('a');
+    a.href=url; a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  $('btnPNG').addEventListener('click', exportPNG);
+  function exportPNG(){
+    if(!S.grid){ toast('请先生成图纸'); return; }
+    const st=computeStats(S.grid);
+    const cell=16;
+    const cols=S.cols, rows=S.rows;
+    const W=cols*cell, H=rows*cell;
+    const titleH=46, gap=18;
+    const perRow=10, legSw=24, legRowH=30;
+    const legRows=Math.max(1, Math.ceil(st.colors.length/perRow));
+    const legH=legRows*legRowH+12;
+    const cw=Math.max(W+24, perRow*(legSw+150)+24, 520);
+    const ch=titleH+H+gap+legH+16;
+    const c=document.createElement('canvas');
+    c.width=cw*2; c.height=ch*2;
+    const x=c.getContext('2d');
+    x.scale(2,2);
+    x.fillStyle='#fff'; x.fillRect(0,0,cw,ch);
+    x.textBaseline='middle';
+    x.fillStyle='#222';
+    x.font='bold 16px system-ui,sans-serif';
+    x.textAlign='left';
+    x.fillText('拼豆图纸  '+cols+' × '+rows+'  ·  '+S.paletteObj.label+'  ·  总豆数 '+st.total, 12, 22);
+    const gx0=12, gy0=titleH;
+    for(let i=0;i<S.grid.length;i++){
+      const g=S.grid[i];
+      x.fillStyle=g.hex;
+      x.fillRect(gx0+(i%cols)*cell, gy0+((i/cols)|0)*cell, cell, cell);
+    }
+    x.strokeStyle='rgba(0,0,0,.14)'; x.lineWidth=1;
+    x.beginPath();
+    for(let i=0;i<=cols;i++){ x.moveTo(gx0+i*cell+.5,gy0); x.lineTo(gx0+i*cell+.5,gy0+H); }
+    for(let j=0;j<=rows;j++){ x.moveTo(gx0,gy0+j*cell+.5); x.lineTo(gx0+W,gy0+j*cell+.5); }
+    x.stroke();
+    x.font='bold 6px system-ui,sans-serif';
+    x.textAlign='center';
+    const labelMode=$('labelSel').value;
+    for(let i=0;i<S.grid.length;i++){
+      const g=S.grid[i];
+      x.fillStyle=luminance(hexToRgb(g.hex)[0],hexToRgb(g.hex)[1],hexToRgb(g.hex)[2])>0.62 ? 'rgba(40,36,32,.85)' : 'rgba(255,255,255,.92)';
+      x.fillText(labelOf(g,labelMode), gx0+(i%cols)*cell+cell/2, gy0+((i/cols)|0)*cell+cell/2+0.5);
+    }
+    let ly=gy0+H+gap;
+    st.colors.forEach((c,i)=>{
+      const px=gx0+(i%perRow)*(legSw+150), py=ly+((i/perRow)|0)*legRowH;
+      x.fillStyle=c.hex; x.fillRect(px,py,legSw,legSw);
+      x.strokeStyle='rgba(0,0,0,.25)'; x.strokeRect(px+.5,py+.5,legSw-1,legSw-1);
+      x.textAlign='left'; x.textBaseline='middle';
+      x.fillStyle='#222'; x.font='11.5px system-ui,sans-serif';
+      x.fillText(labelOf(c,labelMode)+'  '+c.name+(c.zh?' '+c.zh:'')+'   ×'+c.count, px+legSw+7, py+legSw/2);
+    });
+    downloadDataURL(c.toDataURL('image/png'), '拼豆图纸_'+cols+'x'+rows+'.png');
+    toast('PNG 已导出');
+  }
+
+  /* 打印 */
+  $('btnPrint').addEventListener('click', ()=>{
+    if(!S.grid){ toast('请先生成图纸'); return; }
+    buildPrint();
+    setTimeout(()=>window.print(), 60);
+  });
+  function buildPrint(){
+    const pa=$('printArea');
+    const st=computeStats(S.grid);
+    const cols=S.cols, rows=S.rows;
+    const labelMode=$('labelSel').value;
+    const mm=Math.min(6, 180/cols);
+    const showLabel=labelMode!=='none' && mm>=3.4;
+    const fs=Math.max(2.2, mm*0.24);
+    let t='<div class="ph">🧩 拼豆图纸  '+cols+' × '+rows+'  ·  '+S.paletteObj.label+'  ·  总豆数 '+st.total+'</div>';
+    t+='<table class="bp">';
+    for(let y=0;y<rows;y++){
+      t+='<tr>';
+      for(let x=0;x<cols;x++){
+        const g=S.grid[y*cols+x];
+        t+='<td style="background:'+g.hex+';width:'+mm+'mm;height:'+mm+'mm">'+
+           (showLabel?'<span style="font-size:'+fs+'pt">'+labelOf(g,labelMode)+'</span>':'')+'</td>';
+      }
+      t+='</tr>';
+    }
+    t+='</table>';
+    t+='<table class="lp">';
+    for(let i=0;i<st.colors.length;i+=6){
+      t+='<tr>';
+      for(let j=i;j<Math.min(i+6, st.colors.length);j++){
+        const c=st.colors[j];
+        t+='<td><i style="background:'+c.hex+'"></i><b>'+labelOf(c,labelMode)+'</b>'+c.name+(c.zh?' '+c.zh:'')+' ×'+c.count+'</td>';
+      }
+      t+='</tr>';
+    }
+    t+='</table>';
+    pa.innerHTML=t;
+  }
+
+  /* CSV */
+  $('btnCSV').addEventListener('click', ()=>{
+    if(!S.grid){ toast('请先生成图纸'); return; }
+    const blob=new Blob([gridToCSV(S.grid, S.cols, $('labelSel').value)], {type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='拼豆图纸_'+S.cols+'x'+S.rows+'.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('CSV 已导出');
+  });
+
+  /* 复制购买清单 */
+  $('btnCopy').addEventListener('click', ()=>{
+    if(!S.grid){ toast('请先生成图纸'); return; }
+    const txt=makePurchaseList(S.grid, S.cols, S.paletteObj.label, $('labelSel').value);
+    copyText(txt, '购买清单已复制');
+  });
+  function copyText(txt, okMsg){
+    const done=()=>toast(okMsg);
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done, ()=>{ fallbackCopy(txt); done(); });
+    } else { fallbackCopy(txt); done(); }
+  }
+  function fallbackCopy(txt){
+    const ta=document.createElement('textarea');
+    ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); }catch(e){}
+    ta.remove();
+  }
+
+  /* toast */
+  let toastTimer=null;
+  function toast(msg){
+    const t=$('toast');
+    t.textContent=msg;
+    t.style.display='block';
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>{ t.style.display='none'; }, 2200);
+  }
+
+  window.addEventListener('resize', ()=>{ if(S.grid) fit(); });
+  updateStats();
+}
+
+/* 启动 */
+if(typeof document!=='undefined' && document.getElementById('sidebar')){
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded', initUI);
+  } else {
+    initUI();
+  }
+}
+
+/* Node 测试导出 */
+if(typeof module!=='undefined' && module.exports){
+  module.exports={hexToRgb, rgbToLab, labDist, nearestColor, makeLookup, samplePixels, quantizeGrid, computeStats, colorCode, parseCustomPalette, gridToCSV, makePurchaseList, labelOf};
+}
+})();
+</script>
+</body>
+</html>
